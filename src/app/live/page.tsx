@@ -4,37 +4,94 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { DriverAvatar } from '@/components/DriverAvatar';
 
+function getTodayDateString() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date());
+}
+
 export default function LiveResultsPage() {
+  const [selectedDate, setSelectedDate] = useState('');
+  const [availableDates, setAvailableDates] = useState<string[]>([]);
+  const [eventTitle, setEventTitle] = useState('Live Class Podiums');
   const [results, setResults] = useState<any[]>([]);
   const [recentRuns, setRecentRuns] = useState<any[]>([]);
 
-  const fetchLiveData = async () => {
-    const [{ data: podiumData }, { data: runsData }] = await Promise.all([
-      supabase
-        .from('live_class_podiums')
-        .select('*')
-        .order('final_time_ms', { ascending: true }),
+  useEffect(() => {
+    setSelectedDate(getTodayDateString());
+  }, []);
+
+  const fetchLiveData = async (targetDate: string) => {
+    if (!targetDate) return;
+
+    const [{ data: runsData }, { data: allDatesData }] = await Promise.all([
       supabase
         .from('race_runs')
-        .select('*, race_entries(permanent_number, full_name, car_make, car_model, drivetrain)')
-        .order('recorded_at', { ascending: false })
-        .limit(15),
+        .select(
+          '*, race_entries(id, permanent_number, full_name, avatar_url, car_make, car_model, drivetrain, racing_classes(name))'
+        )
+        .eq('event_date', targetDate)
+        .order('recorded_at', { ascending: false }),
+      supabase
+        .from('race_runs')
+        .select('event_date')
+        .order('event_date', { ascending: false }),
     ]);
 
-    if (podiumData) setResults(podiumData);
-    if (runsData) setRecentRuns(runsData);
+    if (allDatesData) {
+      const uniqueDates = Array.from(
+        new Set([getTodayDateString(), targetDate, ...allDatesData.map((r: any) => r.event_date)])
+      ).filter(Boolean);
+      setAvailableDates(uniqueDates);
+    }
+
+    if (runsData) {
+      setRecentRuns(runsData);
+
+      if (runsData.length > 0 && runsData[0].event_name) {
+        setEventTitle(runsData[0].event_name);
+      } else {
+        setEventTitle('Live Class Podiums');
+      }
+
+      // Compute fastest valid run per driver for the selected date
+      const bestByDriver = new Map<string, any>();
+      runsData
+        .filter((r: any) => r.is_valid && r.race_entries)
+        .sort((a: any, b: any) => a.final_time_ms - b.final_time_ms)
+        .forEach((run: any) => {
+          const d = run.race_entries;
+          if (!bestByDriver.has(d.id)) {
+            bestByDriver.set(d.id, {
+              entry_id: d.id,
+              class_name: d.racing_classes?.name || 'Open Class',
+              permanent_number: d.permanent_number,
+              full_name: d.full_name,
+              avatar_url: d.avatar_url,
+              vehicle: `${d.car_make} ${d.car_model}`,
+              drivetrain: d.drivetrain,
+              final_time_ms: run.final_time_ms,
+              reaction_time_ms: run.reaction_time_ms,
+              trap_speed_kmh: run.trap_speed_kmh,
+            });
+          }
+        });
+
+      setResults(
+        Array.from(bestByDriver.values()).sort((a, b) => a.final_time_ms - b.final_time_ms)
+      );
+    }
   };
 
   useEffect(() => {
-    fetchLiveData();
+    if (!selectedDate) return;
+    fetchLiveData(selectedDate);
 
     const channel = supabase
-      .channel('live-podium-broadcast')
+      .channel(`live-podium-broadcast-${selectedDate}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'race_runs' },
         () => {
-          fetchLiveData();
+          fetchLiveData(selectedDate);
         }
       )
       .subscribe();
@@ -42,7 +99,7 @@ export default function LiveResultsPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [selectedDate]);
 
   const groupedByClass = results.reduce((acc: Record<string, any[]>, row) => {
     if (!acc[row.class_name]) acc[row.class_name] = [];
@@ -50,21 +107,45 @@ export default function LiveResultsPage() {
     return acc;
   }, {});
 
+  const isToday = selectedDate === getTodayDateString();
+
   return (
     <div className="space-y-10">
-      <div className="border-b border-zinc-800 pb-4">
-        <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-red-500">
-          <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping" />
-          Live Timing Broadcast
-        </span>
-        <h1 className="text-2xl sm:text-4xl font-black uppercase mt-1">
-          ZAP Timing Systems — Live Class Podiums
-        </h1>
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-zinc-800 pb-4">
+        <div>
+          <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-red-500">
+            <span
+              className={`w-2.5 h-2.5 rounded-full ${
+                isToday ? 'bg-red-500 animate-ping' : 'bg-zinc-500'
+              }`}
+            />
+            {isToday ? 'Live Timing Broadcast' : `Historical Archive (${selectedDate})`}
+          </span>
+          <h1 className="text-2xl sm:text-4xl font-black uppercase mt-1">
+            ZAP Timing — {eventTitle}
+          </h1>
+        </div>
+
+        {/* Date Filter Selector for Today or Past Event History */}
+        <div className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded-xl p-2">
+          <label className="text-xs font-bold uppercase text-zinc-400 pl-2">Event Date:</label>
+          <select
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+            className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-mono font-bold"
+          >
+            {availableDates.map((d) => (
+              <option key={d} value={d}>
+                {d === getTodayDateString() ? `${d} (Live Today)` : d}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {Object.keys(groupedByClass).length === 0 ? (
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-12 text-center text-zinc-500">
-          No official valid runs recorded yet. Live podiums will appear automatically as cars cross the line.
+          No official valid runs recorded for <strong className="text-zinc-300">{selectedDate}</strong>.
         </div>
       ) : (
         Object.entries(groupedByClass).map(([className, drivers]) => {
@@ -156,7 +237,7 @@ export default function LiveResultsPage() {
       {recentRuns.length > 0 && (
         <section className="space-y-4">
           <h2 className="text-xl font-black uppercase text-zinc-300 border-l-4 border-zinc-600 pl-3">
-            Latest Track Runs Log
+            Track Runs Log — {selectedDate}
           </h2>
           <div className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden">
             <table className="w-full text-left text-sm">

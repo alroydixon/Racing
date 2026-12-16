@@ -6,6 +6,10 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
+function getTodaySastDate() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date());
+}
+
 export async function POST(req: Request) {
   try {
     const authHeader = req.headers.get('x-trackmate-key');
@@ -17,7 +21,6 @@ export async function POST(req: Request) {
 
     const body = await req.json();
 
-    // MODE A: Live Beam / Christmas Tree Sensor Interaction
     if (body.type === 'beam') {
       const updates: Record<string, any> = { updated_at: new Date().toISOString() };
       if (body.lane_1_pre_stage !== undefined) updates.lane_1_pre_stage = Boolean(body.lane_1_pre_stage);
@@ -33,7 +36,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, beam_updated: updates });
     }
 
-    // MODE B: Completed Run Result
     const {
       permanent_number,
       elapsed_seconds,
@@ -41,6 +43,8 @@ export async function POST(req: Request) {
       trap_speed_kmh = null,
       penalty_seconds = 0,
       status_note = 'OK',
+      event_name = 'Main Event',
+      event_date = getTodaySastDate(),
     } = body;
 
     if (!permanent_number || elapsed_seconds === undefined) {
@@ -71,6 +75,8 @@ export async function POST(req: Request) {
     const { error: insertErr } = await supabase.from('race_runs').insert([
       {
         entry_id: driver.id,
+        event_name,
+        event_date,
         total_time_ms: totalMs,
         reaction_time_ms: reactionMs,
         penalty_ms: penaltyMs,
@@ -99,6 +105,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       driver: `#${driver.permanent_number} ${driver.full_name}`,
+      event_date,
       final_time_s: ((totalMs + penaltyMs) / 1000).toFixed(3),
     });
   } catch (err: any) {

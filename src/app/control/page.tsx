@@ -8,14 +8,22 @@ import { LiveBeamMonitor } from '@/components/LiveBeamMonitor';
 
 const MARSHAL_PIN = '2026';
 
+function getTodayDateString() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date());
+}
+
 export default function RaceControlPage() {
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState(false);
 
+  const [eventName, setEventName] = useState('ZAP Race Day');
+  const [selectedDate, setSelectedDate] = useState('');
+  const [availableDates, setAvailableDates] = useState<string[]>([]);
+
   const [entries, setEntries] = useState<any[]>([]);
   const [recentRuns, setRecentRuns] = useState<any[]>([]);
-  const [podiumResults, setPodiumResults] = useState<any[]>([]);
+  const [datePodiums, setDatePodiums] = useState<any[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadingEntries, setLoadingEntries] = useState(false);
 
@@ -29,6 +37,7 @@ export default function RaceControlPage() {
   const [lastBroadcastMsg, setLastBroadcastMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    setSelectedDate(getTodayDateString());
     if (sessionStorage.getItem('apex_marshal_unlocked') === 'true') {
       setUnlocked(true);
     }
@@ -46,25 +55,32 @@ export default function RaceControlPage() {
     }
   };
 
-  const fetchAll = async () => {
+  const fetchAll = async (targetDate: string) => {
+    if (!targetDate) return;
     setLoadingEntries(true);
     setLoadError(null);
-    const [{ data: entryData, error: entryErr }, { data: runsData }, { data: podiumData }] =
-      await Promise.all([
-        supabase
-          .from('race_entries')
-          .select('*, racing_classes(name)')
-          .order('permanent_number', { ascending: true }),
-        supabase
-          .from('race_runs')
-          .select('*, race_entries(permanent_number, full_name)')
-          .order('recorded_at', { ascending: false })
-          .limit(8),
-        supabase
-          .from('live_class_podiums')
-          .select('*')
-          .order('final_time_ms', { ascending: true }),
-      ]);
+
+    const [
+      { data: entryData, error: entryErr },
+      { data: dateRunsData },
+      { data: allDatesData },
+    ] = await Promise.all([
+      supabase
+        .from('race_entries')
+        .select('*, racing_classes(name)')
+        .order('permanent_number', { ascending: true }),
+      supabase
+        .from('race_runs')
+        .select(
+          '*, race_entries(id, permanent_number, full_name, car_make, car_model, drivetrain, assigned_class_id, racing_classes(name))'
+        )
+        .eq('event_date', targetDate)
+        .order('recorded_at', { ascending: false }),
+      supabase
+        .from('race_runs')
+        .select('event_date')
+        .order('event_date', { ascending: false }),
+    ]);
 
     if (entryErr) {
       setLoadError(entryErr.message);
@@ -74,18 +90,60 @@ export default function RaceControlPage() {
         setSelectedEntryId(entryData[0].id);
       }
     }
-    if (runsData) setRecentRuns(runsData);
-    if (podiumData) setPodiumResults(podiumData);
+
+    if (allDatesData) {
+      const uniqueDates = Array.from(
+        new Set([getTodayDateString(), targetDate, ...allDatesData.map((r: any) => r.event_date)])
+      ).filter(Boolean);
+      setAvailableDates(uniqueDates);
+    }
+
+    if (dateRunsData) {
+      setRecentRuns(dateRunsData);
+
+      // Build fastest valid run per driver for the selected date
+      const bestByDriver = new Map<string, any>();
+      dateRunsData
+        .filter((r: any) => r.is_valid && r.race_entries)
+        .sort((a: any, b: any) => a.final_time_ms - b.final_time_ms)
+        .forEach((run: any) => {
+          const d = run.race_entries;
+          if (!bestByDriver.has(d.id)) {
+            bestByDriver.set(d.id, {
+              entry_id: d.id,
+              class_name: d.racing_classes?.name || 'Open Class',
+              permanent_number: d.permanent_number,
+              full_name: d.full_name,
+              vehicle: `${d.car_make} ${d.car_model}`,
+              drivetrain: d.drivetrain,
+              final_time_ms: run.final_time_ms,
+              reaction_time_ms: run.reaction_time_ms,
+              trap_speed_kmh: run.trap_speed_kmh,
+            });
+          }
+        });
+
+      setDatePodiums(
+        Array.from(bestByDriver.values()).sort((a, b) => a.final_time_ms - b.final_time_ms)
+      );
+
+      if (dateRunsData.length > 0 && dateRunsData[0].event_name) {
+        setEventName(dateRunsData[0].event_name);
+      }
+    }
+
     setLoadingEntries(false);
   };
 
   useEffect(() => {
-    if (unlocked) fetchAll();
-  }, [unlocked]);
+    if (unlocked && selectedDate) {
+      fetchAll(selectedDate);
+    }
+  }, [unlocked, selectedDate]);
 
   const updateTrackStatus = async (id: string, status: string) => {
     await supabase.from('race_entries').update({ track_status: status }).eq('id', id);
-    fetchAll();
+    fetchAll(selectedDate);
   };
 
   const logRunTime = async (e: React.FormEvent) => {
@@ -102,6 +160,8 @@ export default function RaceControlPage() {
     const { error } = await supabase.from('race_runs').insert([
       {
         entry_id: selectedEntryId,
+        event_name: eventName.trim() || 'ZAP Race Day',
+        event_date: selectedDate,
         total_time_ms: totalMs,
         reaction_time_ms: reactionMs,
         penalty_ms: penaltyMs,
@@ -116,7 +176,9 @@ export default function RaceControlPage() {
     } else {
       const driver = entries.find((d) => d.id === selectedEntryId);
       const finalSec = ((totalMs + penaltyMs) / 1000).toFixed(3);
-      setLastBroadcastMsg(`#${driver?.permanent_number} ${driver?.full_name} — ${finalSec}s (${statusNote})`);
+      setLastBroadcastMsg(
+        `#${driver?.permanent_number} ${driver?.full_name} — ${finalSec}s (${selectedDate})`
+      );
       await updateTrackStatus(selectedEntryId, 'finished');
       setTimeSeconds('');
       setTrapSpeed('');
@@ -126,7 +188,7 @@ export default function RaceControlPage() {
     setSaving(false);
   };
 
-  const groupedByClass = podiumResults.reduce((acc: Record<string, any[]>, row) => {
+  const groupedByClass = datePodiums.reduce((acc: Record<string, any[]>, row) => {
     if (!acc[row.class_name]) acc[row.class_name] = [];
     acc[row.class_name].push(row);
     return acc;
@@ -134,6 +196,8 @@ export default function RaceControlPage() {
 
   const exportToCsv = () => {
     const headers = [
+      'Event Name',
+      'Event Date',
       'Class',
       'Position',
       'Race Number',
@@ -151,6 +215,8 @@ export default function RaceControlPage() {
       drivers.forEach((d, idx) => {
         const trophy = idx === 0 ? '1st Place' : idx === 1 ? '2nd Place' : idx === 2 ? '3rd Place' : '';
         rows.push([
+          `"${eventName}"`,
+          selectedDate,
           `"${className}"`,
           String(idx + 1),
           String(d.permanent_number),
@@ -170,7 +236,7 @@ export default function RaceControlPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `ZAP-Timing-Official-Trophy-Results.csv`;
+    link.download = `ZAP-Timing-${selectedDate}-Results.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -213,38 +279,84 @@ export default function RaceControlPage() {
 
   return (
     <>
-      {/* Interactive Race Control Console (Hidden when printing Trophy PDF) */}
       <div className="no-print space-y-6">
-        {/* Official Exports & Lock Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-900 border border-zinc-800 rounded-2xl px-5 py-3.5">
-          <div>
-            <h1 className="text-lg font-black uppercase">ZAP Race Control Console</h1>
-            <p className="text-xs text-zinc-400">Official timing, staging dispatch, and end-of-day trophy exports</p>
+        {/* Event Name, Date Filter & Official Exports Bar */}
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-lg font-black uppercase">ZAP Race Control Console</h1>
+              <p className="text-xs text-zinc-400">
+                Set active event title/date, filter past event history, and export official trophy sheets
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                onClick={exportToCsv}
+                disabled={datePodiums.length === 0}
+                className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 border border-zinc-700 text-xs font-black uppercase tracking-wider transition"
+              >
+                Export CSV ({selectedDate})
+              </button>
+              <button
+                onClick={printTrophySheet}
+                disabled={datePodiums.length === 0}
+                className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white text-xs font-black uppercase tracking-wider transition"
+              >
+                Print / Save Trophy PDF
+              </button>
+              <button
+                onClick={() => {
+                  sessionStorage.removeItem('apex_marshal_unlocked');
+                  setUnlocked(false);
+                }}
+                className="px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-bold text-zinc-400 hover:text-white"
+              >
+                Lock
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              onClick={exportToCsv}
-              disabled={podiumResults.length === 0}
-              className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 border border-zinc-700 text-xs font-black uppercase tracking-wider transition"
-            >
-              Export CSV
-            </button>
-            <button
-              onClick={printTrophySheet}
-              disabled={podiumResults.length === 0}
-              className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white text-xs font-black uppercase tracking-wider transition"
-            >
-              Print / Save Trophy PDF
-            </button>
-            <button
-              onClick={() => {
-                sessionStorage.removeItem('apex_marshal_unlocked');
-                setUnlocked(false);
-              }}
-              className="px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-bold text-zinc-400 hover:text-white"
-            >
-              Lock
-            </button>
+
+          {/* Event Title & Date Picker Row */}
+          <div className="grid sm:grid-cols-3 gap-3 pt-3 border-t border-zinc-800">
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">
+                Event Title (Shown on PDF/CSV)
+              </label>
+              <input
+                type="text"
+                value={eventName}
+                onChange={(e) => setEventName(e.target.value)}
+                placeholder="e.g. Killarney Street 2 Strip"
+                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">
+                Active / Filter Date
+              </label>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">
+                Quick Jump to Past Event Date
+              </label>
+              <select
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm font-mono"
+              >
+                {availableDates.map((d) => (
+                  <option key={d} value={d}>
+                    {d === getTodayDateString() ? `${d} (Today)` : d}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
@@ -350,7 +462,7 @@ export default function RaceControlPage() {
                   type="submit"
                   className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 font-black uppercase tracking-wider transition"
                 >
-                  {saving ? 'Broadcasting...' : 'Broadcast Official Time'}
+                  {saving ? 'Broadcasting...' : `Broadcast Time (${selectedDate})`}
                 </button>
               </form>
             </div>
@@ -359,13 +471,13 @@ export default function RaceControlPage() {
               <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-black uppercase tracking-wider text-zinc-400">
-                    Recent Broadcasted Times
+                    Runs on {selectedDate} ({recentRuns.length})
                   </h3>
                   <Link href="/live" className="text-xs font-bold text-red-400 hover:underline">
-                    Open Live Podiums →
+                    Live Board →
                   </Link>
                 </div>
-                <div className="divide-y divide-zinc-800 text-xs">
+                <div className="divide-y divide-zinc-800 text-xs max-h-60 overflow-y-auto">
                   {recentRuns.map((run) => (
                     <div key={run.id} className="py-2 flex items-center justify-between">
                       <span>
@@ -386,7 +498,7 @@ export default function RaceControlPage() {
             <div className="flex items-center justify-between">
               <h2 className="text-xl font-black uppercase">Driver Dispatch & Staging Control</h2>
               <button
-                onClick={fetchAll}
+                onClick={() => fetchAll(selectedDate)}
                 className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold"
               >
                 {loadingEntries ? 'Loading...' : 'Refresh List'}
@@ -446,13 +558,19 @@ export default function RaceControlPage() {
         </div>
       </div>
 
-      {/* Official Printable Trophy & Results Sheet (Only rendered when Print / Save Trophy PDF is clicked) */}
+      {/* Isolated Printable Official Trophy & Results Sheet */}
       <div id="trophy-print-sheet" className="hidden print:block space-y-8 text-black">
-        <div className="border-b-2 border-black pb-4">
-          <h1 className="text-3xl font-black uppercase">
-            ZAP Timing Systems — Official Trophy & Class Results
-          </h1>
-          <p className="text-xs text-zinc-600 mt-1">Official Race Control Timing Sheet</p>
+        <div className="border-b-2 border-black pb-4 flex justify-between items-end">
+          <div>
+            <h1 className="text-3xl font-black uppercase">
+              ZAP Timing Systems — Official Trophy & Class Results
+            </h1>
+            <p className="text-sm font-bold text-zinc-800 mt-1">{eventName}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs uppercase text-zinc-500 font-bold">Event Date</p>
+            <p className="text-base font-mono font-black">{selectedDate}</p>
+          </div>
         </div>
 
         {Object.entries(groupedByClass).map(([className, drivers]) => (
