@@ -256,13 +256,13 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
       const blob: Blob | null = await new Promise((resolve) =>
         snapCanvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82)
       );
-      if (!blob) return null;
+      if (!blob) return snapCanvas.toDataURL("image/jpeg", 0.72);
 
       const fileName = `finish-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
       const { error: uploadErr } = await supabase.storage
         .from('finish-photos')
         .upload(fileName, blob, { contentType: 'image/jpeg' });
-      if (uploadErr) return null;
+      if (uploadErr) return snapCanvas.toDataURL("image/jpeg", 0.72);
 
       const { data: pub } = supabase.storage.from('finish-photos').getPublicUrl(fileName);
       return pub.publicUrl;
