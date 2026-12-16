@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { DriverAvatar } from '@/components/DriverAvatar';
+import { InCarDragyMeter } from '@/components/InCarDragyMeter';
 
 export default function DriverPortalPage() {
   const [authMode, setAuthMode] = useState<'login' | 'activate' | 'forgot' | 'recovery'>('login');
@@ -733,6 +734,8 @@ export default function DriverPortalPage() {
           </form>
         )}
       </div>
+
+      <InCarDragyMeter driverProfile={driverProfile} onRunSaved={() => sessionUser && loadDriverData(sessionUser)} />
 
       {/* Personal Career Progress KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
