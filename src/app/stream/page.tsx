@@ -16,7 +16,9 @@ export default function LiveStreamPage() {
   const [fpsSetting, setFpsSetting] = useState<number>(12);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
-  const [liveFrameDataUrl, setLiveFrameDataUrl] = useState<string | null>(null);
+  const [trackFrameDataUrl, setTrackFrameDataUrl] = useState<string | null>(null);
+  const [driverFrameDataUrl, setDriverFrameDataUrl] = useState<string | null>(null);
+  const [activeCamSource, setActiveCamSource] = useState<"AUTO" | "TRACK" | "DRIVER">("AUTO");
   const [streamStatus, setStreamStatus] = useState<'OFFLINE' | 'LIVE'>('OFFLINE');
   const [viewerCount, setViewerCount] = useState<number>(1);
   const [stagedCars, setStagedCars] = useState<any[]>([]);
@@ -64,7 +66,7 @@ export default function LiveStreamPage() {
     channel
       .on('broadcast', { event: 'video-frame' }, ({ payload }) => {
         if (payload?.image) {
-          setLiveFrameDataUrl(payload.image);
+          setTrackFrameDataUrl(payload.image);
           setStreamStatus('LIVE');
           lastFrameTimeRef.current = Date.now();
         }
@@ -74,9 +76,19 @@ export default function LiveStreamPage() {
           setLiveDragy({ ...payload, updatedAt: Date.now() });
         }
       })
+      .on('broadcast', { event: 'driver-cam-frame' }, ({ payload }) => {
+        if (payload?.image) {
+          setDriverFrameDataUrl(payload.image);
+          setStreamStatus('LIVE');
+          lastFrameTimeRef.current = Date.now();
+        }
+      })
+      .on('broadcast', { event: 'driver-cam-ended' }, () => {
+        setDriverFrameDataUrl(null);
+      })
       .on('broadcast', { event: 'stream-ended' }, () => {
         setStreamStatus('OFFLINE');
-        setLiveFrameDataUrl(null);
+        setTrackFrameDataUrl(null);
       })
       .on('presence', { event: 'sync' }, () => {
         const state = channel.presenceState();
@@ -162,7 +174,7 @@ export default function LiveStreamPage() {
         ctx.fillText('ZAP TIMING • TRACK CAM', 20, 29);
 
         const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.58);
-        setLiveFrameDataUrl(jpegDataUrl);
+        setTrackFrameDataUrl(jpegDataUrl);
         lastFrameTimeRef.current = Date.now();
 
         channelRef.current.send({
@@ -260,8 +272,8 @@ export default function LiveStreamPage() {
       {/* Main Live Stream Player + Dragy-Style Performance HUD Overlay */}
       <div className="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden shadow-2xl">
         <div className="relative w-full aspect-video bg-zinc-950 flex items-center justify-center">
-          {liveFrameDataUrl ? (
-            <img src={liveFrameDataUrl} alt="ZAP Timing Live Track Feed" className="w-full h-full object-cover" />
+          {(activeCamSource === "TRACK" ? trackFrameDataUrl : activeCamSource === "DRIVER" ? driverFrameDataUrl : (driverFrameDataUrl || trackFrameDataUrl)) ? (
+            <img src={(activeCamSource === "TRACK" ? trackFrameDataUrl : activeCamSource === "DRIVER" ? driverFrameDataUrl : (driverFrameDataUrl || trackFrameDataUrl))!} alt="ZAP Timing Live Track Feed" className="w-full h-full object-cover" />
           ) : (
             <div className="text-center p-8 space-y-2">
               <p className="text-xl sm:text-2xl font-black uppercase text-zinc-600">Track Livestream Standby</p>
@@ -271,7 +283,15 @@ export default function LiveStreamPage() {
             </div>
           )}
 
-          {/* Top-Right Live Badge */}
+          {/* Camera Switcher Pill when both Track Cam and Driver In-Car Cam are active */
+          {driverFrameDataUrl && trackFrameDataUrl && (
+            <div className="absolute top-3 left-3 flex gap-1 bg-black/50 backdrop-blur-sm p-1 rounded-full border border-white/20 text-[10px] font-black">
+              <button type="button" onClick={() => setActiveCamSource("AUTO")} className={`px-2.5 py-0.5 rounded-full ${activeCamSource === "AUTO" ? "bg-amber-400 text-black" : "text-white"}`}>AUTO</button>
+              <button type="button" onClick={() => setActiveCamSource("DRIVER")} className={`px-2.5 py-0.5 rounded-full ${activeCamSource === "DRIVER" ? "bg-red-600 text-white" : "text-white"}`}>IN-CAR</button>
+              <button type="button" onClick={() => setActiveCamSource("TRACK")} className={`px-2.5 py-0.5 rounded-full ${activeCamSource === "TRACK" ? "bg-emerald-500 text-black" : "text-white"}`}>TRACK</button>
+            </div>
+          )}
+          {/* Top-Right Live Badge */}}
           <div className="absolute top-3 right-3 flex items-center gap-2">
             {streamStatus === 'LIVE' && (
               <span className="px-3 py-1 rounded-full bg-red-600 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-lg">

@@ -20,6 +20,8 @@ function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number)
 
 export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: any; onRunSaved?: () => void }) {
   const [active, setActive] = useState(false);
+  const [cameraLens, setCameraLens] = useState<'environment' | 'user'>('environment');
+  const [cameraOn, setCameraOn] = useState(false);
   const [speedKmh, setSpeedKmh] = useState(0);
   const [currentG, setCurrentG] = useState(0);
   const [peakG, setPeakG] = useState(0);
@@ -34,9 +36,12 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     trapSpeed?: number;
   }>({});
 
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const channelRef = useRef<any>(null);
   const heartbeatRef = useRef<NodeJS.Timeout | null>(null);
+  const camTimerRef = useRef<NodeJS.Timeout | null>(null);
   const motionHandlerRef = useRef<((e: DeviceMotionEvent) => void) | null>(null);
 
   const launchTimeRef = useRef<number | null>(null);
@@ -80,7 +85,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
   const startMeter = async () => {
     setActive(true);
     setRunStatus('READY');
-    setGpsStatus('Acquiring GPS & Motion...');
+    setGpsStatus('Acquiring GPS, Motion & In-Car Cam...');
     setSplits({});
     splitsRef.current = {};
     launchTimeRef.current = null;
@@ -93,7 +98,6 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     setCurrentG(0);
     setPeakG(0);
 
-    // Request iOS/Android motion permission if required
     try {
       const DME = (window as any).DeviceMotionEvent;
       if (DME && typeof DME.requestPermission === 'function') {
@@ -101,11 +105,66 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
       }
     } catch {}
 
+    // 1. Start In-Car Camera Stream to Live Stream tab
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: cameraLens },
+          width: { ideal: 640 },
+          height: { ideal: 360 },
+          frameRate: { ideal: 24 },
+        },
+      });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+        setCameraOn(true);
+
+        camTimerRef.current = setInterval(() => {
+          const video = videoRef.current;
+          const canvas = canvasRef.current;
+          if (!video || !canvas || video.readyState < 2 || !channelRef.current || !driverProfile) return;
+
+          const w = 560;
+          const h = 315;
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+
+          ctx.drawImage(video, 0, 0, w, h);
+          ctx.fillStyle = 'rgba(9, 9, 11, 0.78)';
+          ctx.fillRect(12, 12, 245, 26);
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = '900 12px sans-serif';
+          ctx.fillText(`IN-CAR CAM • #${driverProfile.permanent_number} ${driverProfile.full_name}`, 20, 29);
+
+          const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.55);
+          channelRef.current.send({
+            type: 'broadcast',
+            event: 'driver-cam-frame',
+            payload: {
+              image: jpegDataUrl,
+              carNumber: driverProfile.permanent_number,
+              driverName: driverProfile.full_name,
+            },
+          });
+        }, 100); // 10 FPS in-car live feed
+      }
+    } catch {
+      setCameraOn(false);
+    }
+
+    if ('wakeLock' in navigator) {
+      (navigator as any).wakeLock.request('screen').catch(() => {});
+    }
+
+    // 2. Listen to Accelerometer G-Force
     const onMotion = (e: DeviceMotionEvent) => {
       const acc = e.acceleration || e.accelerationIncludingGravity;
       if (acc && (acc.x !== null || acc.y !== null)) {
         const rawMs2 = Math.hypot(acc.x || 0, acc.y || 0);
-        // Subtract baseline gravity if using accelerationIncludingGravity
         const netMs2 = e.acceleration ? rawMs2 : Math.max(0, rawMs2 - 9.81);
         const gForce = Math.min(3.5, netMs2 / 9.80665);
         currentGRef.current = gForce;
@@ -119,10 +178,11 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     motionHandlerRef.current = onMotion;
     window.addEventListener('devicemotion', onMotion);
 
-    // Broadcast live speed & G-force 5 times per second so Live Stream HUD updates immediately
+    // 3. Broadcast Telemetry 5x/sec
     broadcastLiveTelemetry();
     heartbeatRef.current = setInterval(broadcastLiveTelemetry, 200);
 
+    // 4. Listen to GPS Speed & Distance
     if ('geolocation' in navigator) {
       watchIdRef.current = navigator.geolocation.watchPosition(
         async (pos) => {
@@ -208,10 +268,22 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
       clearInterval(heartbeatRef.current);
       heartbeatRef.current = null;
     }
+    if (camTimerRef.current) {
+      clearInterval(camTimerRef.current);
+      camTimerRef.current = null;
+    }
+    if (videoRef.current?.srcObject) {
+      (videoRef.current.srcObject as MediaStream).getTracks().forEach((t) => t.stop());
+      videoRef.current.srcObject = null;
+    }
     if (motionHandlerRef.current) {
       window.removeEventListener('devicemotion', motionHandlerRef.current);
       motionHandlerRef.current = null;
     }
+    if (channelRef.current) {
+      channelRef.current.send({ type: 'broadcast', event: 'driver-cam-ended', payload: {} });
+    }
+    setCameraOn(false);
     setActive(false);
   };
 
@@ -220,44 +292,66 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <span className="text-[11px] font-black uppercase tracking-widest text-red-400">
-            In-Car GPS & G-Force Performance Box
+            In-Car Camera, GPS & G-Force Box
           </span>
-          <h3 className="text-lg font-black uppercase">Live Dragy-Style Telemetry Meter</h3>
+          <h3 className="text-lg font-black uppercase">Live Dragy-Style Telemetry & Cockpit Cam</h3>
         </div>
-        {!active ? (
-          <button
-            type="button"
-            onClick={startMeter}
-            className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-black uppercase tracking-wider transition"
-          >
-            Arm In-Car GPS Meter
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={stopMeter}
-            className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-black uppercase tracking-wider"
-          >
-            Stop Meter
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {!active && (
+            <select
+              value={cameraLens}
+              onChange={(e) => setCameraLens(e.target.value as 'environment' | 'user')}
+              className="bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold"
+            >
+              <option value="environment">Windscreen Cam (Rear)</option>
+              <option value="user">Driver Cockpit Cam (Front)</option>
+            </select>
+          )}
+          {!active ? (
+            <button
+              type="button"
+              onClick={startMeter}
+              className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-black uppercase tracking-wider transition"
+            >
+              Arm In-Car GPS & Cam
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={stopMeter}
+              className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-black uppercase tracking-wider"
+            >
+              Stop Meter & Cam
+            </button>
+          )}
+        </div>
       </div>
 
       {active && (
         <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-4xl font-mono font-black text-white">{speedKmh}</span>
-              <span className="text-xs font-bold text-zinc-400 ml-1.5">km/h</span>
-              <p className="text-[11px] text-zinc-500 mt-0.5">{gpsStatus}</p>
-            </div>
-            <div className="text-right">
-              <span className="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-400 text-xs font-black uppercase">
-                {runStatus}
+          <div className="grid sm:grid-cols-2 gap-4 items-center">
+            <div className="relative aspect-video bg-black rounded-lg overflow-hidden border border-zinc-800">
+              <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
+              <canvas ref={canvasRef} className="hidden" />
+              <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-red-600 text-[10px] font-black uppercase">
+                {cameraOn ? 'Streaming Live to Track Feed' : 'Camera Standby'}
               </span>
-              <p className="text-xs font-mono text-amber-400 mt-1">
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between">
+                <div>
+                  <span className="text-4xl font-mono font-black text-white">{speedKmh}</span>
+                  <span className="text-xs font-bold text-zinc-400 ml-1.5">km/h</span>
+                </div>
+                <span className="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-400 text-xs font-black uppercase">
+                  {runStatus}
+                </span>
+              </div>
+              <p className="text-xs font-mono text-amber-400">
                 Live: {currentG.toFixed(2)} G • Peak: {peakG.toFixed(2)} G
               </p>
+              <p className="text-[11px] text-zinc-400">{gpsStatus}</p>
             </div>
           </div>
 
