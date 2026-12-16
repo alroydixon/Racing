@@ -8,7 +8,7 @@ import { LiveBeamMonitor } from '@/components/LiveBeamMonitor';
 
 const MARSHAL_PIN = '2026';
 
-function getTodayDateString() {
+function todayStr {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date());
 }
 
@@ -18,6 +18,7 @@ export default function RaceControlPage() {
   const [pinError, setPinError] = useState(false);
 
   const [eventName, setEventName] = useState('ZAP Race Day');
+  const [todayStr, setTodayStr] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
   const [availableDates, setAvailableDates] = useState<string[]>([]);
 
@@ -37,7 +38,9 @@ export default function RaceControlPage() {
   const [lastBroadcastMsg, setLastBroadcastMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    setSelectedDate(getTodayDateString());
+    const today = todayStr;
+    setTodayStr(today);
+    setSelectedDate(today);
     if (sessionStorage.getItem('apex_marshal_unlocked') === 'true') {
       setUnlocked(true);
     }
@@ -93,7 +96,7 @@ export default function RaceControlPage() {
 
     if (allDatesData) {
       const uniqueDates = Array.from(
-        new Set([getTodayDateString(), targetDate, ...allDatesData.map((r: any) => r.event_date)])
+        new Set([todayStr, targetDate, ...allDatesData.map((r: any) => r.event_date)])
       ).filter(Boolean);
       setAvailableDates(uniqueDates);
     }
@@ -352,7 +355,7 @@ export default function RaceControlPage() {
               >
                 {availableDates.map((d) => (
                   <option key={d} value={d}>
-                    {d === getTodayDateString() ? `${d} (Today)` : d}
+                    {d === todayStr ? `${d} (Today)` : d}
                   </option>
                 ))}
               </select>

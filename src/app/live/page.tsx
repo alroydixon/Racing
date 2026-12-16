@@ -4,11 +4,12 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { DriverAvatar } from '@/components/DriverAvatar';
 
-function getTodayDateString() {
+function computeTodaySast() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date());
 }
 
 export default function LiveResultsPage() {
+  const [todayStr, setTodayStr] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
   const [availableDates, setAvailableDates] = useState<string[]>([]);
   const [eventTitle, setEventTitle] = useState('Live Class Podiums');
@@ -16,10 +17,12 @@ export default function LiveResultsPage() {
   const [recentRuns, setRecentRuns] = useState<any[]>([]);
 
   useEffect(() => {
-    setSelectedDate(getTodayDateString());
+    const today = computeTodaySast();
+    setTodayStr(today);
+    setSelectedDate(today);
   }, []);
 
-  const fetchLiveData = async (targetDate: string) => {
+  const fetchLiveData = async (targetDate: string, currentToday: string) => {
     if (!targetDate) return;
 
     const [{ data: runsData }, { data: allDatesData }] = await Promise.all([
@@ -38,7 +41,7 @@ export default function LiveResultsPage() {
 
     if (allDatesData) {
       const uniqueDates = Array.from(
-        new Set([getTodayDateString(), targetDate, ...allDatesData.map((r: any) => r.event_date)])
+        new Set([currentToday, targetDate, ...allDatesData.map((r: any) => r.event_date)])
       ).filter(Boolean);
       setAvailableDates(uniqueDates);
     }
@@ -52,7 +55,6 @@ export default function LiveResultsPage() {
         setEventTitle('Live Class Podiums');
       }
 
-      // Compute fastest valid run per driver for the selected date
       const bestByDriver = new Map<string, any>();
       runsData
         .filter((r: any) => r.is_valid && r.race_entries)
@@ -83,7 +85,7 @@ export default function LiveResultsPage() {
 
   useEffect(() => {
     if (!selectedDate) return;
-    fetchLiveData(selectedDate);
+    fetchLiveData(selectedDate, todayStr);
 
     const channel = supabase
       .channel(`live-podium-broadcast-${selectedDate}`)
@@ -91,7 +93,7 @@ export default function LiveResultsPage() {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'race_runs' },
         () => {
-          fetchLiveData(selectedDate);
+          fetchLiveData(selectedDate, todayStr);
         }
       )
       .subscribe();
@@ -99,7 +101,7 @@ export default function LiveResultsPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [selectedDate]);
+  }, [selectedDate, todayStr]);
 
   const groupedByClass = results.reduce((acc: Record<string, any[]>, row) => {
     if (!acc[row.class_name]) acc[row.class_name] = [];
@@ -107,7 +109,7 @@ export default function LiveResultsPage() {
     return acc;
   }, {});
 
-  const isToday = selectedDate === getTodayDateString();
+  const isToday = Boolean(todayStr) && selectedDate === todayStr;
 
   return (
     <div className="space-y-10">
@@ -119,14 +121,13 @@ export default function LiveResultsPage() {
                 isToday ? 'bg-red-500 animate-ping' : 'bg-zinc-500'
               }`}
             />
-            {isToday ? 'Live Timing Broadcast' : `Historical Archive (${selectedDate})`}
+            {isToday ? 'Live Timing Broadcast' : `Historical Archive (${selectedDate || 'Loading...'})`}
           </span>
           <h1 className="text-2xl sm:text-4xl font-black uppercase mt-1">
             ZAP Timing — {eventTitle}
           </h1>
         </div>
 
-        {/* Date Filter Selector for Today or Past Event History */}
         <div className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded-xl p-2">
           <label className="text-xs font-bold uppercase text-zinc-400 pl-2">Event Date:</label>
           <select
@@ -136,7 +137,7 @@ export default function LiveResultsPage() {
           >
             {availableDates.map((d) => (
               <option key={d} value={d}>
-                {d === getTodayDateString() ? `${d} (Live Today)` : d}
+                {d === todayStr ? `${d} (Live Today)` : d}
               </option>
             ))}
           </select>
@@ -145,7 +146,7 @@ export default function LiveResultsPage() {
 
       {Object.keys(groupedByClass).length === 0 ? (
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-12 text-center text-zinc-500">
-          No official valid runs recorded for <strong className="text-zinc-300">{selectedDate}</strong>.
+          No official valid runs recorded for <strong className="text-zinc-300">{selectedDate || 'today'}</strong>.
         </div>
       ) : (
         Object.entries(groupedByClass).map(([className, drivers]) => {
