@@ -781,6 +781,37 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
         )}
       </div>
 
+      {role === 'START' && (
+        <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+            <span className={`px-2 py-1 rounded ${beamL1A ? "bg-amber-400 text-zinc-950" : "bg-zinc-900 text-zinc-500"}`}>
+              {trackFormat === "DUAL" ? "L1 PRE" : "PRE-STAGE"}
+            </span>
+            <span className={`px-2 py-1 rounded ${beamL1B ? "bg-amber-400 text-zinc-950" : "bg-zinc-900 text-zinc-500"}`}>
+              {trackFormat === "DUAL" ? "L1 STAGE" : "STAGE"}
+            </span>
+            {trackFormat === "DUAL" && (
+              <>
+                <span className={`px-2 py-1 rounded ${beamL2A ? "bg-amber-400 text-zinc-950" : "bg-zinc-900 text-zinc-500"}`}>
+                  L2 PRE
+                </span>
+                <span className={`px-2 py-1 rounded ${beamL2B ? "bg-amber-400 text-zinc-950" : "bg-zinc-900 text-zinc-500"}`}>
+                  L2 STAGE
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className={`w-5 h-5 rounded-full ${localTreeDisplay === "AMBER_1" || localTreeDisplay === "AMBER_3" ? "bg-amber-400 shadow-md shadow-amber-400" : "bg-zinc-800"}`} />
+            <span className={`w-5 h-5 rounded-full ${localTreeDisplay === "AMBER_2" || localTreeDisplay === "AMBER_3" ? "bg-amber-400 shadow-md shadow-amber-400" : "bg-zinc-800"}`} />
+            <span className={`w-5 h-5 rounded-full ${localTreeDisplay === "AMBER_3" ? "bg-amber-400 shadow-md shadow-amber-400" : "bg-zinc-800"}`} />
+            <span className={`w-6 h-6 rounded-full ${localTreeDisplay === "GREEN" ? "bg-emerald-500 shadow-md shadow-emerald-500" : "bg-zinc-800"}`} />
+            <span className={`w-6 h-6 rounded-full ${localTreeDisplay === "RED_FOUL" ? "bg-red-600 shadow-md shadow-red-600" : "bg-zinc-800"}`} />
+          </div>
+        </div>
+      )}
+
       {cameraError && <div className="p-3 rounded-xl bg-red-950 border border-red-500 text-red-200 text-xs">{cameraError}</div>}
 
       {lastResultBanner && (
