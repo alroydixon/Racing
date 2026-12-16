@@ -51,17 +51,15 @@ export default function LiveResultsPage() {
   }, {});
 
   return (
-    <div className="space-y-12">
-      <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
-        <div>
-          <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-red-500">
-            <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping" />
-            Live Timing Broadcast
-          </span>
-          <h1 className="text-3xl sm:text-4xl font-black uppercase mt-1">
-            Live Class Podiums & Standings
-          </h1>
-        </div>
+    <div className="space-y-10">
+      <div className="border-b border-zinc-800 pb-4">
+        <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-red-500">
+          <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping" />
+          Live Timing Broadcast
+        </span>
+        <h1 className="text-2xl sm:text-4xl font-black uppercase mt-1">
+          ZAP Timing Systems — Live Class Podiums
+        </h1>
       </div>
 
       {Object.keys(groupedByClass).length === 0 ? (
@@ -73,7 +71,7 @@ export default function LiveResultsPage() {
           const topThree = drivers.slice(0, 3);
           return (
             <section key={className} className="space-y-4">
-              <h2 className="text-2xl font-black uppercase text-red-400 border-l-4 border-red-600 pl-3">
+              <h2 className="text-xl sm:text-2xl font-black uppercase text-red-500 border-l-4 border-red-600 pl-3">
                 {className}
               </h2>
 
@@ -86,9 +84,14 @@ export default function LiveResultsPage() {
                       key={driver.entry_id}
                       className={`bg-zinc-900 border-2 ${borders[idx]} rounded-2xl p-5 flex items-center gap-4`}
                     >
-                      <DriverAvatar src={driver.avatar_url} name={driver.full_name} className="w-16 h-16 rounded-full border-2 border-zinc-700" textSize="text-xl" />
+                      <DriverAvatar
+                        src={driver.avatar_url}
+                        name={driver.full_name}
+                        className="w-16 h-16 rounded-full border-2 border-zinc-700"
+                        textSize="text-xl"
+                      />
                       <div className="min-w-0 flex-1">
-                        <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
+                        <span className="text-[11px] font-black uppercase tracking-wider text-amber-500">
                           {medals[idx]}
                         </span>
                         <h3 className="text-lg font-bold truncate">
@@ -98,7 +101,7 @@ export default function LiveResultsPage() {
                           {driver.vehicle} ({driver.drivetrain})
                         </p>
                         <div className="flex items-baseline gap-3 mt-1">
-                          <p className="text-2xl font-mono font-black text-emerald-400">
+                          <p className="text-2xl font-mono font-black text-emerald-500">
                             {(driver.final_time_ms / 1000).toFixed(3)}s
                           </p>
                           {driver.trap_speed_kmh && (
@@ -129,7 +132,7 @@ export default function LiveResultsPage() {
                     {drivers.map((d, i) => (
                       <tr key={d.entry_id} className="hover:bg-zinc-800/50">
                         <td className="py-3 px-4 font-black">{i + 1}</td>
-                        <td className="py-3 px-4 font-bold text-red-400">#{d.permanent_number}</td>
+                        <td className="py-3 px-4 font-bold text-red-500">#{d.permanent_number}</td>
                         <td className="py-3 px-4 font-semibold">{d.full_name}</td>
                         <td className="py-3 px-4 text-zinc-400 hidden sm:table-cell">
                           {d.vehicle} ({d.drivetrain})
@@ -137,7 +140,7 @@ export default function LiveResultsPage() {
                         <td className="py-3 px-4 text-right font-mono text-zinc-300 hidden md:table-cell">
                           {d.trap_speed_kmh ? `${d.trap_speed_kmh} km/h` : '—'}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-bold text-emerald-400">
+                        <td className="py-3 px-4 text-right font-mono font-bold text-emerald-500">
                           {(d.final_time_ms / 1000).toFixed(3)}s
                         </td>
                       </tr>
@@ -150,7 +153,6 @@ export default function LiveResultsPage() {
         })
       )}
 
-      {/* Latest Run Feed (All Runs incl. Red Light / DNF) */}
       {recentRuns.length > 0 && (
         <section className="space-y-4">
           <h2 className="text-xl font-black uppercase text-zinc-300 border-l-4 border-zinc-600 pl-3">
