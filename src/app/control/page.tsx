@@ -3,13 +3,39 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
+const MARSHAL_PIN = '2026';
+
 export default function RaceControlPage() {
+  const [unlocked, setUnlocked] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState(false);
+
   const [entries, setEntries] = useState<any[]>([]);
   const [selectedEntryId, setSelectedEntryId] = useState('');
   const [timeSeconds, setTimeSeconds] = useState('');
+  const [trapSpeed, setTrapSpeed] = useState('');
   const [reactionSeconds, setReactionSeconds] = useState('0.150');
   const [penaltySeconds, setPenaltySeconds] = useState('0');
+  const [statusNote, setStatusNote] = useState('OK');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (sessionStorage.getItem('apex_marshal_unlocked') === 'true') {
+      setUnlocked(true);
+    }
+  }, []);
+
+  const handlePinSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pinInput === MARSHAL_PIN) {
+      sessionStorage.setItem('apex_marshal_unlocked', 'true');
+      setUnlocked(true);
+      setPinError(false);
+    } else {
+      setPinError(true);
+      setPinInput('');
+    }
+  };
 
   const fetchEntries = async () => {
     const { data } = await supabase
@@ -23,8 +49,8 @@ export default function RaceControlPage() {
   };
 
   useEffect(() => {
-    fetchEntries();
-  }, []);
+    if (unlocked) fetchEntries();
+  }, [unlocked]);
 
   const updateTrackStatus = async (id: string, status: string) => {
     await supabase.from('race_entries').update({ track_status: status }).eq('id', id);
@@ -39,6 +65,7 @@ export default function RaceControlPage() {
     const totalMs = Math.round(parseFloat(timeSeconds) * 1000);
     const reactionMs = Math.round(parseFloat(reactionSeconds || '0') * 1000);
     const penaltyMs = Math.round(parseFloat(penaltySeconds || '0') * 1000);
+    const isValid = statusNote === 'OK';
 
     await supabase.from('race_runs').insert([
       {
@@ -46,20 +73,68 @@ export default function RaceControlPage() {
         total_time_ms: totalMs,
         reaction_time_ms: reactionMs,
         penalty_ms: penaltyMs,
-        is_valid: true,
+        trap_speed_kmh: trapSpeed ? parseFloat(trapSpeed) : null,
+        status_note: statusNote,
+        is_valid: isValid,
       },
     ]);
 
     await updateTrackStatus(selectedEntryId, 'finished');
     setTimeSeconds('');
+    setTrapSpeed('');
     setPenaltySeconds('0');
+    setStatusNote('OK');
     setSaving(false);
   };
+
+  if (!unlocked) {
+    return (
+      <div className="max-w-sm mx-auto mt-16 bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center space-y-5">
+        <div className="w-12 h-12 rounded-full bg-red-600/20 text-red-500 flex items-center justify-center mx-auto font-black text-xl">
+          PIN
+        </div>
+        <div>
+          <h1 className="text-xl font-black uppercase">Race Control Locked</h1>
+          <p className="text-xs text-zinc-400 mt-1">Enter 4-digit Marshal PIN to manage staging & timing</p>
+        </div>
+        <form onSubmit={handlePinSubmit} className="space-y-4">
+          <input
+            type="password"
+            inputMode="numeric"
+            maxLength={4}
+            placeholder="••••"
+            value={pinInput}
+            onChange={(e) => setPinInput(e.target.value)}
+            className="w-full text-center text-3xl tracking-[0.5em] font-mono bg-zinc-950 border border-zinc-700 rounded-xl py-3"
+          />
+          {pinError && <p className="text-xs text-red-400 font-semibold">Incorrect PIN. Try again.</p>}
+          <button
+            type="submit"
+            className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-500 font-black uppercase tracking-wider transition"
+          >
+            Unlock Race Control
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="grid lg:grid-cols-3 gap-8">
       <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 h-fit space-y-4">
-        <h2 className="text-xl font-black uppercase text-red-500">Record Run Time</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-black uppercase text-red-500">Record Run Time</h2>
+          <button
+            onClick={() => {
+              sessionStorage.removeItem('apex_marshal_unlocked');
+              setUnlocked(false);
+            }}
+            className="text-xs text-zinc-400 hover:text-white underline"
+          >
+            Lock
+          </button>
+        </div>
+
         <form onSubmit={logRunTime} className="space-y-4">
           <div>
             <label className="block text-xs text-zinc-400 mb-1">Select Car / Driver</label>
@@ -76,26 +151,39 @@ export default function RaceControlPage() {
             </select>
           </div>
 
-          <div>
-            <label className="block text-xs text-zinc-400 mb-1">Elapsed Time (Seconds) *</label>
-            <input
-              required
-              type="number"
-              step="0.001"
-              placeholder="e.g. 11.482"
-              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-lg font-mono font-bold text-emerald-400"
-              value={timeSeconds}
-              onChange={(e) => setTimeSeconds(e.target.value)}
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs text-zinc-400 mb-1">Elapsed Time (s) *</label>
+              <input
+                required
+                type="number"
+                step="0.001"
+                placeholder="11.482"
+                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-lg font-mono font-bold text-emerald-400"
+                value={timeSeconds}
+                onChange={(e) => setTimeSeconds(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-zinc-400 mb-1">Trap Speed (km/h)</label>
+              <input
+                type="number"
+                step="0.1"
+                placeholder="198.5"
+                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-lg font-mono font-bold"
+                value={trapSpeed}
+                onChange={(e) => setTrapSpeed(e.target.value)}
+              />
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-2">
             <div>
               <label className="block text-xs text-zinc-400 mb-1">Reaction (s)</label>
               <input
                 type="number"
                 step="0.001"
-                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm font-mono"
+                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-sm font-mono"
                 value={reactionSeconds}
                 onChange={(e) => setReactionSeconds(e.target.value)}
               />
@@ -105,10 +193,22 @@ export default function RaceControlPage() {
               <input
                 type="number"
                 step="0.1"
-                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm font-mono"
+                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-sm font-mono"
                 value={penaltySeconds}
                 onChange={(e) => setPenaltySeconds(e.target.value)}
               />
+            </div>
+            <div>
+              <label className="block text-xs text-zinc-400 mb-1">Run Status</label>
+              <select
+                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-2 text-xs font-bold"
+                value={statusNote}
+                onChange={(e) => setStatusNote(e.target.value)}
+              >
+                <option value="OK">VALID (OK)</option>
+                <option value="RED LIGHT">RED LIGHT</option>
+                <option value="DNF">DNF</option>
+              </select>
             </div>
           </div>
 
@@ -139,7 +239,7 @@ export default function RaceControlPage() {
                   </p>
                   <p className="text-xs text-zinc-400">
                     {driver.car_make} {driver.car_model} • {driver.drivetrain} •{' '}
-                    {driver.racing_classes?.name}
+                    <span className="text-zinc-200 font-semibold">{driver.racing_classes?.name}</span>
                   </p>
                 </div>
               </div>
