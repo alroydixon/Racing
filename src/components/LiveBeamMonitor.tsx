@@ -10,7 +10,7 @@ export function LiveBeamMonitor({ allowControl = false }: { allowControl?: boole
     lane_2_pre_stage: false,
     lane_2_stage: false,
     tree_state: 'IDLE',
-    last_beam_event: 'Waiting for Trackmate hardware...',
+    last_beam_event: 'Waiting for timing hardware...',
   });
 
   useEffect(() => {
@@ -52,7 +52,7 @@ export function LiveBeamMonitor({ allowControl = false }: { allowControl?: boole
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
           <h3 className="text-sm font-black uppercase tracking-wider">
-            Trackmate Live Beam & Tree Telemetry
+            ZAP Timing Live Beam & Tree
           </h3>
         </div>
         <span className="text-xs font-mono text-amber-400 bg-zinc-950 px-2.5 py-1 rounded border border-zinc-800">
