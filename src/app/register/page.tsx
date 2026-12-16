@@ -16,7 +16,7 @@ export default function RegisterPage() {
     completed_races: 0,
     car_make: '',
     car_model: '',
-    car_year: new Date().getFullYear(),
+    car_year: 2026,
     engine_cc: 2000,
     has_turbo_supercharger: false,
     drivetrain: 'RWD',
