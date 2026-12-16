@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { DriverAvatar } from '@/components/DriverAvatar';
 import { LiveBeamMonitor } from '@/components/LiveBeamMonitor';
-import { OpticalGatePanel } from '@/components/OpticalGatePanel';
 
 const MARSHAL_PIN = '2026';
 
@@ -37,7 +36,6 @@ export default function RaceControlPage() {
   const [statusNote, setStatusNote] = useState('OK');
   const [saving, setSaving] = useState(false);
   const [lastBroadcastMsg, setLastBroadcastMsg] = useState<string | null>(null);
-  const [showOpticalGate, setShowOpticalGate] = useState(false);
 
   useEffect(() => {
     const today = computeTodaySast();
@@ -294,16 +292,6 @@ export default function RaceControlPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <button
-                onClick={() => setShowOpticalGate(!showOpticalGate)}
-                className={`px-3.5 py-2 rounded-xl border text-xs font-black uppercase tracking-wider transition ${
-                  showOpticalGate
-                    ? 'bg-amber-400 text-zinc-950 border-amber-300'
-                    : 'bg-zinc-800 hover:bg-zinc-700 border-zinc-700 text-amber-400'
-                }`}
-              >
-                {showOpticalGate ? 'Hide Optical Gate' : 'Optical Camera Gate'}
-              </button>
-              <button
                 onClick={exportToCsv}
                 disabled={datePodiums.length === 0}
                 className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 border border-zinc-700 text-xs font-black uppercase tracking-wider transition"
@@ -371,10 +359,6 @@ export default function RaceControlPage() {
             </div>
           </div>
         </div>
-
-        {showOpticalGate && (
-          <OpticalGatePanel onRunRecorded={() => fetchAll(selectedDate, todayStr)} />
-        )}
 
         <LiveBeamMonitor allowControl={true} />
 
