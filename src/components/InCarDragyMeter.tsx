@@ -86,6 +86,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
         t100_200: s.t100_200 ? `${(s.t100_200 / 1000).toFixed(2)}s` : null,
         tEighth: s.tEighth ? `${(s.tEighth / 1000).toFixed(3)}s` : null,
         tQuarter: s.tQuarter ? `${(s.tQuarter / 1000).toFixed(3)}s` : null,
+        trapSpeed: s.trapSpeed ? `${s.trapSpeed} km/h` : null,
       },
     });
   };

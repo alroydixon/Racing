@@ -338,6 +338,7 @@ export default function LiveStreamPage() {
                     <div>
                       <span className="text-zinc-200 block text-[9px]">1/4 Mile</span>
                       <strong className="text-white">{liveTelemetry.tQuarter || '—'}</strong>
+                      {liveTelemetry.trapSpeed && <span className="block text-[10px] text-emerald-400">@ {liveTelemetry.trapSpeed}</span>}
                     </div>
                   </div>
                 </>
@@ -366,6 +367,7 @@ export default function LiveStreamPage() {
                     <strong className="text-emerald-400">
                       {latestRun ? `${(latestRun.final_time_ms / 1000).toFixed(3)}s` : '—'}
                     </strong>
+                    {latestRun?.trap_speed_kmh && <span className="block text-[10px] text-amber-400">@ {latestRun.trap_speed_kmh} km/h</span>}
                   </div>
                 </div>
               )}
