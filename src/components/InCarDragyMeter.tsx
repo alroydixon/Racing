@@ -73,7 +73,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     const s = splitsRef.current;
     channelRef.current.send({
       type: 'broadcast',
-      event: 'dragy-telemetry',
+      event: 'zap-gps-telemetry',
       payload: {
         carNumber: driverProfile.permanent_number,
         driverName: driverProfile.full_name,
@@ -372,7 +372,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
           <span className="text-[11px] font-black uppercase tracking-widest text-red-400">
             In-Car Camera, GPS & G-Force Box
           </span>
-          <h3 className="text-lg font-black uppercase">Live Dragy-Style Telemetry & Cockpit Cam</h3>
+          <h3 className="text-lg font-black uppercase">ZAP GPS Performance Meter & Cockpit Cam</h3>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!active && (

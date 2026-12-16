@@ -24,7 +24,7 @@ export default function LiveStreamPage() {
   const [viewerCount, setViewerCount] = useState<number>(1);
   const [stagedCars, setStagedCars] = useState<any[]>([]);
   const [latestRun, setLatestRun] = useState<any>(null);
-  const [liveDragy, setLiveDragy] = useState<any>(null);
+  const [liveTelemetry, setLiveDragy] = useState<any>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -80,7 +80,7 @@ export default function LiveStreamPage() {
       .on('broadcast', { event: 'driver-cam-ended' }, () => {
         setDriverFrameDataUrl(null);
       })
-      .on('broadcast', { event: 'dragy-telemetry' }, ({ payload }) => {
+      .on('broadcast', { event: 'zap-gps-telemetry' }, ({ payload }) => {
         if (payload) {
           setLiveDragy({ ...payload, updatedAt: Date.now() });
         }
@@ -218,7 +218,7 @@ export default function LiveStreamPage() {
             <span className={`w-2.5 h-2.5 rounded-full ${streamStatus === 'LIVE' ? 'bg-red-500 animate-ping' : 'bg-zinc-600'}`} />
             {streamStatus === 'LIVE' ? `ON AIR • ${viewerCount} Watching` : 'Track Camera Offline'}
           </span>
-          <h1 className="text-2xl sm:text-4xl font-black uppercase mt-1">ZAP Timing — Live Stream & Dragy HUD</h1>
+          <h1 className="text-2xl sm:text-4xl font-black uppercase mt-1">ZAP Timing — Live Stream & Telemetry HUD</h1>
         </div>
 
         <button
@@ -283,7 +283,7 @@ export default function LiveStreamPage() {
             <div className="text-center p-8 space-y-2">
               <p className="text-xl sm:text-2xl font-black uppercase text-zinc-600">Track Livestream Standby</p>
               <p className="text-xs sm:text-sm text-zinc-500 max-w-md mx-auto">
-                Waiting for trackside camera or in-car driver feed. Live Dragy-style performance splits appear automatically.
+                Waiting for trackside camera or in-car driver feed. Live GPS performance splits appear automatically.
               </p>
             </div>
           )}
@@ -305,39 +305,39 @@ export default function LiveStreamPage() {
             )}
           </div>
 
-          {(liveDragy || latestRun) && (
+          {(liveTelemetry || latestRun) && (
             <div className="absolute bottom-3 right-3 w-56 sm:w-64 bg-zinc-950/55 backdrop-blur-md border border-white/25 rounded-2xl p-3.5 shadow-lg space-y-2 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
               <div className="flex items-center justify-between border-b border-white/20 pb-1.5">
                 <span className="text-[10px] font-black uppercase tracking-widest text-red-400">
-                  {liveDragy ? `LIVE GPS • #${liveDragy.carNumber}` : `LAST PASS • #${latestRun?.race_entries?.permanent_number}`}
+                  {liveTelemetry ? `LIVE GPS • #${liveTelemetry.carNumber}` : `LAST PASS • #${latestRun?.race_entries?.permanent_number}`}
                 </span>
                 <span className="text-[10px] font-mono font-bold text-amber-400">
-                  {liveDragy?.peakG ? `${liveDragy.peakG}G` : latestRun?.peak_g_force ? `${latestRun.peak_g_force}G` : 'GPS'}
+                  {liveTelemetry?.peakG ? `${liveTelemetry.peakG}G` : latestRun?.peak_g_force ? `${latestRun.peak_g_force}G` : 'GPS'}
                 </span>
               </div>
 
-              {liveDragy ? (
+              {liveTelemetry ? (
                 <>
                   <div className="flex items-baseline justify-between">
-                    <span className="text-3xl font-mono font-black text-white">{liveDragy.speedKmh}</span>
-                    <span className="text-xs font-bold text-zinc-200">km/h • {liveDragy.distanceM || 0}m</span>
+                    <span className="text-3xl font-mono font-black text-white">{liveTelemetry.speedKmh}</span>
+                    <span className="text-xs font-bold text-zinc-200">km/h • {liveTelemetry.distanceM || 0}m</span>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono pt-1 border-t border-white/20">
                     <div>
                       <span className="text-zinc-200 block text-[9px]">0-60 km/h</span>
-                      <strong className="text-emerald-400">{liveDragy.t0_60 || '—'}</strong>
+                      <strong className="text-emerald-400">{liveTelemetry.t0_60 || '—'}</strong>
                     </div>
                     <div>
                       <span className="text-zinc-200 block text-[9px]">0-100 km/h</span>
-                      <strong className="text-emerald-400">{liveDragy.t0_100 || '—'}</strong>
+                      <strong className="text-emerald-400">{liveTelemetry.t0_100 || '—'}</strong>
                     </div>
                     <div>
                       <span className="text-zinc-200 block text-[9px]">100-200 km/h</span>
-                      <strong className="text-amber-400">{liveDragy.t100_200 || '—'}</strong>
+                      <strong className="text-amber-400">{liveTelemetry.t100_200 || '—'}</strong>
                     </div>
                     <div>
                       <span className="text-zinc-200 block text-[9px]">1/4 Mile</span>
-                      <strong className="text-white">{liveDragy.tQuarter || '—'}</strong>
+                      <strong className="text-white">{liveTelemetry.tQuarter || '—'}</strong>
                     </div>
                   </div>
                 </>
