@@ -6,9 +6,10 @@ import { supabase } from '@/lib/supabase';
 import { DriverAvatar } from '@/components/DriverAvatar';
 
 export default function DriverPortalPage() {
-  const [authMode, setAuthMode] = useState<'login' | 'activate'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'activate' | 'forgot' | 'recovery'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authMessage, setAuthMessage] = useState<string | null>(null);
@@ -17,6 +18,21 @@ export default function DriverPortalPage() {
   const [driverProfile, setDriverProfile] = useState<any>(null);
   const [myRuns, setMyRuns] = useState<any[]>([]);
   const [loadingPortal, setLoadingPortal] = useState(true);
+
+  // Garage / Profile Editor State
+  const [editingGarage, setEditingGarage] = useState(false);
+  const [savingGarage, setSavingGarage] = useState(false);
+  const [garageMsg, setGarageMsg] = useState<string | null>(null);
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [garageForm, setGarageForm] = useState({
+    phone: '',
+    car_make: '',
+    car_model: '',
+    car_year: 2026,
+    engine_cc: 2000,
+    drivetrain: 'RWD',
+    has_turbo_supercharger: false,
+  });
 
   // Event Filter & Head-to-Head State
   const [selectedEventDate, setSelectedEventDate] = useState('');
@@ -34,9 +50,16 @@ export default function DriverPortalPage() {
       }
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       const user = session?.user ?? null;
       setSessionUser(user);
+
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthMode('recovery');
+        setLoadingPortal(false);
+        return;
+      }
+
       if (user) {
         loadDriverData(user);
       } else {
@@ -55,7 +78,6 @@ export default function DriverPortalPage() {
     setLoadingPortal(true);
     const userEmail = (user.email || '').trim().toLowerCase();
 
-    // Match driver entry by user_id or registration email
     const { data: entry } = await supabase
       .from('race_entries')
       .select('*, racing_classes(name)')
@@ -67,6 +89,15 @@ export default function DriverPortalPage() {
         await supabase.from('race_entries').update({ user_id: user.id }).eq('id', entry.id);
       }
       setDriverProfile(entry);
+      setGarageForm({
+        phone: entry.phone || '',
+        car_make: entry.car_make || '',
+        car_model: entry.car_model || '',
+        car_year: entry.car_year || 2026,
+        engine_cc: entry.engine_cc || 2000,
+        drivetrain: entry.drivetrain || 'RWD',
+        has_turbo_supercharger: Boolean(entry.has_turbo_supercharger),
+      });
 
       const { data: runs } = await supabase
         .from('race_runs')
@@ -76,7 +107,7 @@ export default function DriverPortalPage() {
 
       if (runs) {
         setMyRuns(runs);
-        if (runs.length > 0) {
+        if (runs.length > 0 && !selectedEventDate) {
           setSelectedEventDate(runs[0].event_date);
         }
       }
@@ -84,7 +115,6 @@ export default function DriverPortalPage() {
     setLoadingPortal(false);
   };
 
-  // Load all drivers' runs for the selected event date (for Head-to-Head comparison)
   useEffect(() => {
     if (!selectedEventDate || !driverProfile) return;
 
@@ -121,11 +151,20 @@ export default function DriverPortalPage() {
     const cleanEmail = email.trim().toLowerCase();
 
     try {
-      if (authMode === 'activate') {
-        // Verify email exists in race_entries before allowing account activation
+      if (authMode === 'forgot') {
+        const redirectTo =
+          typeof window !== 'undefined' ? `${window.location.origin}/driver` : undefined;
+        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+          redirectTo,
+        });
+        if (error) throw error;
+        setAuthMessage(
+          'Password reset link sent! Check your email inbox and click the link to set a new password.'
+        );
+      } else if (authMode === 'activate') {
         const { data: existingEntry } = await supabase
           .from('race_entries')
-          .select('id, full_name, permanent_number')
+          .select('id')
           .ilike('email', cleanEmail)
           .single();
 
@@ -142,9 +181,7 @@ export default function DriverPortalPage() {
 
         if (error) throw error;
         if (!data.session) {
-          setAuthMessage(
-            'Account created! Check your email to confirm, or sign in if email confirmation is disabled.'
-          );
+          setAuthMessage('Account created! Sign in with your new password.');
           setAuthMode('login');
         }
       } else {
@@ -161,6 +198,85 @@ export default function DriverPortalPage() {
     }
   };
 
+  const handlePasswordUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthLoading(true);
+    setAuthError(null);
+
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setNewPassword('');
+      setAuthMode('login');
+      if (sessionUser) {
+        loadDriverData(sessionUser);
+      }
+    } catch (err: any) {
+      setAuthError(err.message || 'Failed to update password');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleGarageSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!driverProfile) return;
+    setSavingGarage(true);
+    setGarageMsg(null);
+
+    try {
+      let avatarUrl = driverProfile.avatar_url;
+
+      if (avatarFile) {
+        const fileExt = avatarFile.name.split('.').pop();
+        const fileName = `${driverProfile.id}-${Date.now()}.${fileExt}`;
+        const { error: uploadError } = await supabase.storage
+          .from('driver-avatars')
+          .upload(fileName, avatarFile, { upsert: true });
+
+        if (uploadError) {
+          throw new Error(
+            `Photo upload failed: ${uploadError.message}. Ensure a public 'driver-avatars' bucket exists in Supabase Storage.`
+          );
+        }
+
+        const { data: urlData } = supabase.storage
+          .from('driver-avatars')
+          .getPublicUrl(fileName);
+        avatarUrl = urlData.publicUrl;
+      }
+
+      const { data: updated, error: updateError } = await supabase
+        .from('race_entries')
+        .update({
+          phone: garageForm.phone,
+          car_make: garageForm.car_make,
+          car_model: garageForm.car_model,
+          car_year: Number(garageForm.car_year),
+          engine_cc: Number(garageForm.engine_cc),
+          drivetrain: garageForm.drivetrain,
+          has_turbo_supercharger: garageForm.has_turbo_supercharger,
+          avatar_url: avatarUrl,
+        })
+        .eq('id', driverProfile.id)
+        .select('*, racing_classes(name)')
+        .single();
+
+      if (updateError) throw updateError;
+
+      setDriverProfile(updated);
+      setAvatarFile(null);
+      setGarageMsg(
+        `Garage updated! Assigned class: ${updated.racing_classes?.name || 'Open Class'}`
+      );
+      setEditingGarage(false);
+    } catch (err: any) {
+      alert(err.message || 'Could not save garage updates');
+    } finally {
+      setSavingGarage(false);
+    }
+  };
+
   const handleSignOut = async () => {
     await supabase.auth.signOut();
   };
@@ -173,7 +289,50 @@ export default function DriverPortalPage() {
     );
   }
 
-  // 1. Login / Account Activation Gate
+  // Password Recovery Screen (After clicking email reset link)
+  if (authMode === 'recovery') {
+    return (
+      <div className="max-w-md mx-auto mt-8 bg-zinc-900 border border-zinc-800 rounded-2xl p-6 sm:p-8 space-y-6">
+        <div className="text-center space-y-1">
+          <span className="text-xs font-black uppercase tracking-widest text-amber-400">
+            ZAP Racers Portal
+          </span>
+          <h1 className="text-2xl font-black uppercase">Set New Password</h1>
+          <p className="text-xs text-zinc-400">Enter your new Driver Portal password below.</p>
+        </div>
+
+        {authError && (
+          <div className="p-3 rounded-xl bg-red-950 border border-red-500 text-red-200 text-xs">
+            {authError}
+          </div>
+        )}
+
+        <form onSubmit={handlePasswordUpdate} className="space-y-4">
+          <div>
+            <label className="block text-xs text-zinc-400 mb-1">New Password (min 6 chars) *</label>
+            <input
+              required
+              type="password"
+              minLength={6}
+              placeholder="••••••"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm"
+            />
+          </div>
+          <button
+            disabled={authLoading}
+            type="submit"
+            className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-black uppercase tracking-wider transition"
+          >
+            {authLoading ? 'Updating...' : 'Save New Password & Enter'}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  // Login / First-Time Setup / Forgot Password Gate
   if (!sessionUser) {
     return (
       <div className="max-w-md mx-auto mt-8 bg-zinc-900 border border-zinc-800 rounded-2xl p-6 sm:p-8 space-y-6">
@@ -182,39 +341,49 @@ export default function DriverPortalPage() {
             ZAP Racers Portal
           </span>
           <h1 className="text-2xl font-black uppercase">
-            {authMode === 'login' ? 'Driver Sign In' : 'Activate Driver Password'}
+            {authMode === 'login'
+              ? 'Driver Sign In'
+              : authMode === 'activate'
+              ? 'Activate Driver Password'
+              : 'Reset Portal Password'}
           </h1>
           <p className="text-xs text-zinc-400">
-            Use the exact email address from your race registration to view your private telemetry & head-to-head stats.
+            {authMode === 'forgot'
+              ? 'Enter your registration email to receive a password reset link.'
+              : 'Use the exact email address from your race registration to view your private telemetry & head-to-head stats.'}
           </p>
         </div>
 
-        <div className="grid grid-cols-2 bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs font-bold">
-          <button
-            type="button"
-            onClick={() => {
-              setAuthMode('login');
-              setAuthError(null);
-            }}
-            className={`py-2 rounded-lg transition ${
-              authMode === 'login' ? 'bg-red-600 text-white' : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setAuthMode('activate');
-              setAuthError(null);
-            }}
-            className={`py-2 rounded-lg transition ${
-              authMode === 'activate' ? 'bg-red-600 text-white' : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            First-Time Setup
-          </button>
-        </div>
+        {authMode !== 'forgot' && (
+          <div className="grid grid-cols-2 bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('login');
+                setAuthError(null);
+                setAuthMessage(null);
+              }}
+              className={`py-2 rounded-lg transition ${
+                authMode === 'login' ? 'bg-red-600 text-white' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('activate');
+                setAuthError(null);
+                setAuthMessage(null);
+              }}
+              className={`py-2 rounded-lg transition ${
+                authMode === 'activate' ? 'bg-red-600 text-white' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              First-Time Setup
+            </button>
+          </div>
+        )}
 
         {authError && (
           <div className="p-3 rounded-xl bg-red-950 border border-red-500 text-red-200 text-xs">
@@ -241,20 +410,37 @@ export default function DriverPortalPage() {
             />
           </div>
 
-          <div>
-            <label className="block text-xs text-zinc-400 mb-1">
-              {authMode === 'login' ? 'Password *' : 'Create Portal Password (min 6 chars) *'}
-            </label>
-            <input
-              required
-              type="password"
-              minLength={6}
-              placeholder="••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm"
-            />
-          </div>
+          {authMode !== 'forgot' && (
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs text-zinc-400">
+                  {authMode === 'login' ? 'Password *' : 'Create Portal Password (min 6 chars) *'}
+                </label>
+                {authMode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('forgot');
+                      setAuthError(null);
+                      setAuthMessage(null);
+                    }}
+                    className="text-xs font-semibold text-amber-400 hover:underline"
+                  >
+                    Forgot Password?
+                  </button>
+                )}
+              </div>
+              <input
+                required
+                type="password"
+                minLength={6}
+                placeholder="••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm"
+              />
+            </div>
+          )}
 
           <button
             disabled={authLoading}
@@ -265,8 +451,24 @@ export default function DriverPortalPage() {
               ? 'Please wait...'
               : authMode === 'login'
               ? 'Enter Driver Portal'
-              : 'Set Password & Enter'}
+              : authMode === 'activate'
+              ? 'Set Password & Enter'
+              : 'Send Password Reset Link'}
           </button>
+
+          {authMode === 'forgot' && (
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('login');
+                setAuthError(null);
+                setAuthMessage(null);
+              }}
+              className="w-full py-2 text-xs font-bold text-zinc-400 hover:text-white"
+            >
+              ← Back to Sign In
+            </button>
+          )}
         </form>
 
         <p className="text-center text-xs text-zinc-500">
@@ -298,7 +500,7 @@ export default function DriverPortalPage() {
     );
   }
 
-  // Personal Career Stats (Strictly for logged-in driver)
+  // Personal Career Stats
   const validMyRuns = myRuns.filter((r) => r.is_valid);
   const personalBestMs =
     validMyRuns.length > 0 ? Math.min(...validMyRuns.map((r) => r.final_time_ms)) : null;
@@ -309,7 +511,6 @@ export default function DriverPortalPage() {
   const bestReactionMs =
     validMyRuns.length > 0 ? Math.min(...validMyRuns.map((r) => r.reaction_time_ms || 9999)) : null;
 
-  // Events where THIS driver has competed
   const myEventMap = new Map<string, string>();
   myRuns.forEach((r) => {
     if (!myEventMap.has(r.event_date)) {
@@ -318,7 +519,6 @@ export default function DriverPortalPage() {
   });
   const myEvents = Array.from(myEventMap.entries());
 
-  // Event-specific runs for THIS driver
   const myRunsAtSelectedEvent = myRuns.filter((r) => r.event_date === selectedEventDate);
   const myValidAtEvent = myRunsAtSelectedEvent.filter((r) => r.is_valid);
   const myEventBestMs =
@@ -332,7 +532,6 @@ export default function DriverPortalPage() {
       ? Math.min(...myValidAtEvent.map((r) => r.reaction_time_ms || 9999))
       : null;
 
-  // Rivals who raced at the SAME event
   const rivalMap = new Map<string, any>();
   eventAllRuns
     .filter((r) => r.entry_id !== driverProfile.id)
@@ -373,37 +572,166 @@ export default function DriverPortalPage() {
 
   return (
     <div className="space-y-8">
-      {/* Driver Profile Header */}
-      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <DriverAvatar
-            src={driverProfile.avatar_url}
-            name={driverProfile.full_name}
-            className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 border-red-600"
-            textSize="text-2xl sm:text-3xl"
-          />
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-red-600 text-white text-xs font-black">
-                #{driverProfile.permanent_number}
-              </span>
-              <span className="text-xs font-bold uppercase text-amber-400">Private Driver Portal</span>
+      {/* Driver Profile Header + Edit Garage Toggle */}
+      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <DriverAvatar
+              src={driverProfile.avatar_url}
+              name={driverProfile.full_name}
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 border-red-600"
+              textSize="text-2xl sm:text-3xl"
+            />
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded bg-red-600 text-white text-xs font-black">
+                  #{driverProfile.permanent_number}
+                </span>
+                <span className="text-xs font-bold uppercase text-amber-400">Private Driver Portal</span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-black mt-1">{driverProfile.full_name}</h1>
+              <p className="text-xs sm:text-sm text-zinc-400">
+                {driverProfile.car_year} {driverProfile.car_make} {driverProfile.car_model} •{' '}
+                <strong className="text-zinc-200">{driverProfile.drivetrain}</strong> •{' '}
+                <span className="text-red-400 font-semibold">{driverProfile.racing_classes?.name}</span>
+              </p>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black mt-1">{driverProfile.full_name}</h1>
-            <p className="text-xs sm:text-sm text-zinc-400">
-              {driverProfile.car_year} {driverProfile.car_make} {driverProfile.car_model} •{' '}
-              <strong className="text-zinc-200">{driverProfile.drivetrain}</strong> •{' '}
-              <span className="text-red-400 font-semibold">{driverProfile.racing_classes?.name}</span>
-            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              onClick={() => {
+                setEditingGarage(!editingGarage);
+                setGarageMsg(null);
+              }}
+              className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-black uppercase tracking-wider transition"
+            >
+              {editingGarage ? 'Close Garage Editor' : 'Edit Vehicle & Photo'}
+            </button>
+            <button
+              onClick={handleSignOut}
+              className="px-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-xs font-bold text-zinc-300"
+            >
+              Sign Out
+            </button>
           </div>
         </div>
 
-        <button
-          onClick={handleSignOut}
-          className="px-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-xs font-bold text-zinc-300"
-        >
-          Sign Out
-        </button>
+        {garageMsg && (
+          <div className="p-3 rounded-xl bg-emerald-950 border border-emerald-500/60 text-emerald-300 text-xs font-semibold">
+            {garageMsg}
+          </div>
+        )}
+
+        {/* Self-Service Vehicle & Profile Photo Editor */}
+        {editingGarage && (
+          <form
+            onSubmit={handleGarageSave}
+            className="pt-5 border-t border-zinc-800 space-y-4"
+          >
+            <h2 className="text-sm font-black uppercase text-red-400">
+              Update Vehicle Specs & Profile Photo (Class Updates Automatically)
+            </h2>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Profile Photo</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs text-zinc-300"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Phone Number</label>
+                <input
+                  type="tel"
+                  value={garageForm.phone}
+                  onChange={(e) => setGarageForm({ ...garageForm, phone: e.target.value })}
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Car Make *</label>
+                <input
+                  required
+                  type="text"
+                  value={garageForm.car_make}
+                  onChange={(e) => setGarageForm({ ...garageForm, car_make: e.target.value })}
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Car Model *</label>
+                <input
+                  required
+                  type="text"
+                  value={garageForm.car_model}
+                  onChange={(e) => setGarageForm({ ...garageForm, car_model: e.target.value })}
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Year</label>
+                <input
+                  type="number"
+                  value={garageForm.car_year}
+                  onChange={(e) => setGarageForm({ ...garageForm, car_year: Number(e.target.value) })}
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-4 items-end">
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Engine Capacity (cc) *</label>
+                <input
+                  required
+                  type="number"
+                  step="50"
+                  value={garageForm.engine_cc}
+                  onChange={(e) => setGarageForm({ ...garageForm, engine_cc: Number(e.target.value) })}
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Drivetrain *</label>
+                <select
+                  value={garageForm.drivetrain}
+                  onChange={(e) => setGarageForm({ ...garageForm, drivetrain: e.target.value })}
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                >
+                  <option value="FWD">FWD (Front-Wheel Drive)</option>
+                  <option value="RWD">RWD (Rear-Wheel Drive)</option>
+                  <option value="AWD">AWD (All-Wheel Drive)</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-2 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={garageForm.has_turbo_supercharger}
+                  onChange={(e) =>
+                    setGarageForm({ ...garageForm, has_turbo_supercharger: e.target.checked })
+                  }
+                  className="accent-red-600 w-4 h-4"
+                />
+                <span className="text-xs font-semibold">Turbo / Supercharged</span>
+              </label>
+            </div>
+
+            <button
+              disabled={savingGarage}
+              type="submit"
+              className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-black uppercase tracking-wider transition"
+            >
+              {savingGarage ? 'Saving Changes...' : 'Save Garage & Profile'}
+            </button>
+          </form>
+        )}
       </div>
 
       {/* Personal Career Progress KPIs */}
@@ -443,7 +771,6 @@ export default function DriverPortalPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Event Selector (Only Events This Driver Raced In) */}
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-lg font-black uppercase">Event Results & Head-to-Head Analysis</h2>
@@ -467,7 +794,6 @@ export default function DriverPortalPage() {
             </div>
           </div>
 
-          {/* Head-to-Head Comparison Card */}
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-4">
               <div>
@@ -503,9 +829,7 @@ export default function DriverPortalPage() {
 
             {selectedRival ? (
               <div className="space-y-6">
-                {/* Tale of the Tape Header */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
-                  {/* You */}
                   <div className="bg-zinc-950 border border-red-600/60 rounded-2xl p-4 flex items-center gap-3">
                     <DriverAvatar
                       src={driverProfile.avatar_url}
@@ -523,7 +847,6 @@ export default function DriverPortalPage() {
                     </div>
                   </div>
 
-                  {/* Differential Badge */}
                   <div className="text-center bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
                     <p className="text-[11px] font-bold uppercase text-zinc-400">Best ET Differential</p>
                     {etDeltaSeconds !== null ? (
@@ -554,7 +877,6 @@ export default function DriverPortalPage() {
                     )}
                   </div>
 
-                  {/* Rival */}
                   <div className="bg-zinc-950 border border-zinc-700 rounded-2xl p-4 flex items-center gap-3">
                     <DriverAvatar
                       src={selectedRival.avatar_url}
@@ -573,7 +895,6 @@ export default function DriverPortalPage() {
                   </div>
                 </div>
 
-                {/* Metric-by-Metric Breakdown */}
                 <div className="bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden">
                   <table className="w-full text-sm">
                     <thead className="bg-zinc-900 text-zinc-400 uppercase text-xs">
@@ -631,7 +952,6 @@ export default function DriverPortalPage() {
             ) : null}
           </div>
 
-          {/* Your Personal Run Log for Selected Event */}
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
               <h3 className="text-base font-black uppercase">
