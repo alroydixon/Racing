@@ -28,6 +28,7 @@ function playTone(freq: number, durationMs: number) {
 
 export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void }) {
   const [role, setRole] = useState<'START' | 'FINISH'>('START');
+  const [trackFormat, setTrackFormat] = useState<'SINGLE' | 'DUAL'>('DUAL');
   const [lane, setLane] = useState<1 | 2>(1);
   const [treeMode, setTreeMode] = useState<'SPORTSMAN' | 'PRO'>('SPORTSMAN');
   const [trapSpacingMeters, setTrapSpacingMeters] = useState<string>('2.00');
@@ -41,49 +42,74 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
 
   const [entries, setEntries] = useState<any[]>([]);
   const [gateState, setGateState] = useState<any>(null);
-  const [selectedDriverId, setSelectedDriverId] = useState<string>('');
-  const [deltaA, setDeltaA] = useState<number>(0);
-  const [deltaB, setDeltaB] = useState<number>(0);
-  const [beamAState, setBeamAState] = useState<boolean>(false);
-  const [beamBState, setBeamBState] = useState<boolean>(false);
+  const [lane1DriverId, setLane1DriverId] = useState<string>('');
+  const [lane2DriverId, setLane2DriverId] = useState<string>('');
+
+  const [deltaL1A, setDeltaL1A] = useState<number>(0);
+  const [deltaL1B, setDeltaL1B] = useState<number>(0);
+  const [deltaL2A, setDeltaL2A] = useState<number>(0);
+  const [deltaL2B, setDeltaL2B] = useState<number>(0);
+
+  const [beamL1A, setBeamL1A] = useState<boolean>(false);
+  const [beamL1B, setBeamL1B] = useState<boolean>(false);
+  const [beamL2A, setBeamL2A] = useState<boolean>(false);
+  const [beamL2B, setBeamL2B] = useState<boolean>(false);
+
   const [localTreeDisplay, setLocalTreeDisplay] = useState<string>('IDLE');
   const [lastResultBanner, setLastResultBanner] = useState<string | null>(null);
-  const [lastSnapshotUrl, setLastSnapshotUrl] = useState<string | null>(null);
+  const [lastSnapshots, setLastSnapshots] = useState<{ lane: number; url: string }[]>([]);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const baseStripARef = useRef<Uint8ClampedArray | null>(null);
-  const baseStripBRef = useRef<Uint8ClampedArray | null>(null);
+
+  // Baselines for Lane 1 (Top half) and Lane 2 (Bottom half)
+  const baseL1ARef = useRef<Uint8ClampedArray | null>(null);
+  const baseL1BRef = useRef<Uint8ClampedArray | null>(null);
+  const baseL2ARef = useRef<Uint8ClampedArray | null>(null);
+  const baseL2BRef = useRef<Uint8ClampedArray | null>(null);
 
   const armedRef = useRef<boolean>(false);
   const sensitivityRef = useRef<number>(35);
   const roleRef = useRef<'START' | 'FINISH'>('START');
+  const formatRef = useRef<'SINGLE' | 'DUAL'>('DUAL');
   const laneRef = useRef<1 | 2>(1);
   const treeModeRef = useRef<'SPORTSMAN' | 'PRO'>('SPORTSMAN');
   const clockOffsetRef = useRef<number>(0);
   const gateStateRef = useRef<any>(null);
   const entriesRef = useRef<any[]>([]);
   const trapSpacingRef = useRef<string>('2.00');
-  const selectedDriverRef = useRef<string>('');
+  const lane1DriverRef = useRef<string>('');
+  const lane2DriverRef = useRef<string>('');
+  const activePairIdRef = useRef<string>('');
 
-  const startPhaseRef = useRef<'WAITING_STAGE' | 'TREE_RUNNING' | 'LAUNCHED' | 'COOLDOWN'>('WAITING_STAGE');
-  const prevPreStageBrokenRef = useRef<boolean>(false);
-  const prevStageBrokenRef = useRef<boolean>(false);
+  // Start-line sequence refs (per lane)
+  const startPhaseL1Ref = useRef<'WAITING_STAGE' | 'TREE_RUNNING' | 'LAUNCHED'>('WAITING_STAGE');
+  const startPhaseL2Ref = useRef<'WAITING_STAGE' | 'TREE_RUNNING' | 'LAUNCHED'>('WAITING_STAGE');
+  const prevPreStageL1Ref = useRef<boolean>(false);
+  const prevStageL1Ref = useRef<boolean>(false);
+  const prevPreStageL2Ref = useRef<boolean>(false);
+  const prevStageL2Ref = useRef<boolean>(false);
   const greenEpochRef = useRef<number | null>(null);
   const treeTimersRef = useRef<NodeJS.Timeout[]>([]);
-  const finishTrapEntryEpochRef = useRef<number | null>(null);
-  const finishCooldownUntilRef = useRef<number>(0);
+
+  // Finish-line speed trap refs (independent per lane)
+  const trapEntryL1Ref = useRef<number | null>(null);
+  const trapEntryL2Ref = useRef<number | null>(null);
+  const cooldownL1UntilRef = useRef<number>(0);
+  const cooldownL2UntilRef = useRef<number>(0);
 
   useEffect(() => { armedRef.current = armed; }, [armed]);
   useEffect(() => { sensitivityRef.current = sensitivity; }, [sensitivity]);
   useEffect(() => { roleRef.current = role; }, [role]);
+  useEffect(() => { formatRef.current = trackFormat; }, [trackFormat]);
   useEffect(() => { laneRef.current = lane; }, [lane]);
   useEffect(() => { treeModeRef.current = treeMode; }, [treeMode]);
   useEffect(() => { clockOffsetRef.current = clockOffsetMs; }, [clockOffsetMs]);
   useEffect(() => { gateStateRef.current = gateState; }, [gateState]);
   useEffect(() => { entriesRef.current = entries; }, [entries]);
   useEffect(() => { trapSpacingRef.current = trapSpacingMeters; }, [trapSpacingMeters]);
-  useEffect(() => { selectedDriverRef.current = selectedDriverId; }, [selectedDriverId]);
+  useEffect(() => { lane1DriverRef.current = lane1DriverId; }, [lane1DriverId]);
+  useEffect(() => { lane2DriverRef.current = lane2DriverId; }, [lane2DriverId]);
 
   const clearTreeTimers = () => {
     treeTimersRef.current.forEach((t) => clearTimeout(t));
@@ -122,15 +148,15 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
       if (gData) {
         setGateState(gData);
         if (gData.trap_spacing_m) setTrapSpacingMeters(String(gData.trap_spacing_m));
-        if (!gData.lane_1_entry_id && entryList && entryList.length > 0) {
-          const defaultId = entryList[0].id;
-          setSelectedDriverId(defaultId);
-          await supabase
-            .from('optical_gates')
-            .update({ lane_1_entry_id: defaultId, updated_at: new Date().toISOString() })
-            .eq('id', 1);
-        } else if (gData.lane_1_entry_id) {
-          setSelectedDriverId(gData.lane_1_entry_id);
+        if (gData.lane_1_entry_id) setLane1DriverId(gData.lane_1_entry_id);
+        else if (entryList && entryList.length > 0) {
+          setLane1DriverId(entryList[0].id);
+          await supabase.from('optical_gates').update({ lane_1_entry_id: entryList[0].id }).eq('id', 1);
+        }
+        if (gData.lane_2_entry_id) setLane2DriverId(gData.lane_2_entry_id);
+        else if (entryList && entryList.length > 1) {
+          setLane2DriverId(entryList[1].id);
+          await supabase.from('optical_gates').update({ lane_2_entry_id: entryList[1].id }).eq('id', 1);
         }
       }
     });
@@ -175,33 +201,48 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
 
   const calibrateAndArm = async () => {
     clearTreeTimers();
-    baseStripARef.current = null;
-    baseStripBRef.current = null;
-    startPhaseRef.current = 'WAITING_STAGE';
-    prevPreStageBrokenRef.current = false;
-    prevStageBrokenRef.current = false;
+    baseL1ARef.current = null;
+    baseL1BRef.current = null;
+    baseL2ARef.current = null;
+    baseL2BRef.current = null;
+
+    startPhaseL1Ref.current = 'WAITING_STAGE';
+    startPhaseL2Ref.current = 'WAITING_STAGE';
+    prevPreStageL1Ref.current = false;
+    prevStageL1Ref.current = false;
+    prevPreStageL2Ref.current = false;
+    prevStageL2Ref.current = false;
     greenEpochRef.current = null;
-    finishTrapEntryEpochRef.current = null;
-    finishCooldownUntilRef.current = performance.now() + 800;
+    trapEntryL1Ref.current = null;
+    trapEntryL2Ref.current = null;
+
+    const settleUntil = performance.now() + 800;
+    cooldownL1UntilRef.current = settleUntil;
+    cooldownL2UntilRef.current = settleUntil;
+    activePairIdRef.current = `PAIR-${Date.now()}`;
 
     setLocalTreeDisplay('ARMED');
     setArmed(true);
     setLastResultBanner(null);
-    setLastSnapshotUrl(null);
+    setLastSnapshots([]);
 
-    const currentLane = laneRef.current;
     await supabase
       .from('track_beams')
       .update({
-        ...(currentLane === 1 ? { lane_1_pre_stage: false, lane_1_stage: false } : { lane_2_pre_stage: false, lane_2_stage: false }),
+        lane_1_pre_stage: false,
+        lane_1_stage: false,
+        lane_2_pre_stage: false,
+        lane_2_stage: false,
         tree_state: 'IDLE',
-        last_beam_event: `Optical Gate Armed — Waiting for Lane ${currentLane} Stage`,
+        last_beam_event: `Optical Gate Armed (${formatRef.current === 'DUAL' ? '2-Lane Split' : `Lane ${laneRef.current}`})`,
         updated_at: new Date().toISOString(),
       })
       .eq('id', 1);
   };
 
   const captureAndUploadFinishSnapshot = async (params: {
+    targetLane: 1 | 2;
+    isDual: boolean;
     driverLabel: string;
     carLabel: string;
     elapsedSec: string;
@@ -222,27 +263,41 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
       if (!ctx) return null;
 
       ctx.drawImage(video, 0, 0, w, h);
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.85)';
+
+      // Highlight the triggered lane half if in 2-Lane Split mode
+      if (params.isDual) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        if (params.targetLane === 1) {
+          ctx.fillRect(0, Math.round((h - 78) / 2), w, Math.round((h - 78) / 2));
+        } else {
+          ctx.fillRect(0, 0, w, Math.round((h - 78) / 2));
+        }
+      }
+
+      // Vertical finish laser line
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.9)';
       ctx.fillRect(Math.round(w * 0.7) - 2, 0, 4, h - 78);
 
-      ctx.fillStyle = 'rgba(9, 9, 11, 0.85)';
-      ctx.fillRect(16, 16, 235, 32);
+      // Top-left badge
+      ctx.fillStyle = 'rgba(9, 9, 11, 0.88)';
+      ctx.fillRect(16, 16, 290, 32);
       ctx.fillStyle = '#ef4444';
-      ctx.font = '900 14px sans-serif';
-      ctx.fillText('ZAP TIMING SYSTEMS', 26, 37);
+      ctx.font = '900 13px sans-serif';
+      ctx.fillText(`ZAP TIMING • LANE ${params.targetLane} FINISH`, 26, 37);
 
-      ctx.fillStyle = 'rgba(9, 9, 11, 0.92)';
+      // Bottom telemetry bar
+      ctx.fillStyle = 'rgba(9, 9, 11, 0.94)';
       ctx.fillRect(0, h - 78, w, 78);
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(0, h - 78, 6, 78);
+      ctx.fillStyle = params.targetLane === 1 ? '#dc2626' : '#f59e0b';
+      ctx.fillRect(0, h - 78, 8, 78);
 
       ctx.fillStyle = '#ffffff';
       ctx.font = '900 20px sans-serif';
-      ctx.fillText(params.driverLabel, 20, h - 44);
+      ctx.fillText(params.driverLabel, 22, h - 44);
 
       ctx.fillStyle = '#a1a1aa';
       ctx.font = '600 13px sans-serif';
-      ctx.fillText(`${params.carLabel}  •  ${params.dateStr}  •  RT: ${params.rtSec}s`, 20, h - 18);
+      ctx.fillText(`LANE ${params.targetLane}  •  ${params.carLabel}  •  ${params.dateStr}  •  RT: ${params.rtSec}s`, 22, h - 18);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = params.statusNote === 'OK' ? '#34d399' : '#f87171';
@@ -253,40 +308,46 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
       ctx.font = '800 14px monospace';
       ctx.fillText(`${params.speedKmh} km/h  [${params.statusNote}]`, w - 20, h - 17);
 
-      const blob: Blob | null = await new Promise((resolve) =>
-        snapCanvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82)
-      );
-      if (!blob) return snapCanvas.toDataURL("image/jpeg", 0.72);
-
-      const fileName = `finish-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
-      const { error: uploadErr } = await supabase.storage
-        .from('finish-photos')
-        .upload(fileName, blob, { contentType: 'image/jpeg' });
-      if (uploadErr) return snapCanvas.toDataURL("image/jpeg", 0.72);
-
-      const { data: pub } = supabase.storage.from('finish-photos').getPublicUrl(fileName);
-      return pub.publicUrl;
+      const dataUrl = snapCanvas.toDataURL('image/jpeg', 0.72);
+      const blob: Blob | null = await new Promise((resolve) => snapCanvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82));
+      if (blob) {
+        const fileName = `finish-L${params.targetLane}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.jpg`;
+        const { error: uploadErr } = await supabase.storage.from('finish-photos').upload(fileName, blob, { contentType: 'image/jpeg' });
+        if (!uploadErr) {
+          const { data: pub } = supabase.storage.from('finish-photos').getPublicUrl(fileName);
+          return pub.publicUrl;
+        }
+      }
+      return dataUrl;
     } catch {
       return null;
     }
   };
 
-  const startChristmasTreeSequence = () => {
-    if (startPhaseRef.current !== 'WAITING_STAGE') return;
-    startPhaseRef.current = 'TREE_RUNNING';
+  const startChristmasTreeSequence = (triggerLane: 1 | 2) => {
+    const phaseRef = triggerLane === 1 ? startPhaseL1Ref : startPhaseL2Ref;
+    if (phaseRef.current !== 'WAITING_STAGE') return;
+
+    // If tree is already counting down from the other lane staging first, just mark this lane ready
+    if (treeTimersRef.current.length > 0) {
+      phaseRef.current = 'TREE_RUNNING';
+      return;
+    }
+
+    startPhaseL1Ref.current = 'TREE_RUNNING';
+    if (formatRef.current === 'DUAL') {
+      startPhaseL2Ref.current = 'TREE_RUNNING';
+    }
     greenEpochRef.current = null;
     clearTreeTimers();
 
-    const currentLane = laneRef.current;
     const stepDelay = treeModeRef.current === 'PRO' ? 400 : 500;
-    setLastResultBanner(`STAGED (Lane ${currentLane}) — Christmas Tree Activated!`);
+    setLastResultBanner(`STAGED (Lane ${triggerLane}) — Christmas Tree Activated!`);
 
-    const entryId =
-      (currentLane === 1 ? gateStateRef.current?.lane_1_entry_id : gateStateRef.current?.lane_2_entry_id) ||
-      selectedDriverRef.current;
-    if (entryId) {
-      supabase.from('race_entries').update({ track_status: 'on_track' }).eq('id', entryId);
-    }
+    const e1 = gateStateRef.current?.lane_1_entry_id || lane1DriverRef.current;
+    const e2 = gateStateRef.current?.lane_2_entry_id || lane2DriverRef.current;
+    if (e1) supabase.from('race_entries').update({ track_status: 'on_track' }).eq('id', e1);
+    if (formatRef.current === 'DUAL' && e2) supabase.from('race_entries').update({ track_status: 'on_track' }).eq('id', e2);
 
     if (treeModeRef.current === 'PRO') {
       setLocalTreeDisplay('AMBER_3');
@@ -297,7 +358,7 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
         greenEpochRef.current = Math.round(Date.now() + clockOffsetRef.current);
         setLocalTreeDisplay('GREEN');
         playTone(880, 350);
-        setLastResultBanner(`GREEN LIGHT! (Lane ${currentLane}) — GO!`);
+        setLastResultBanner('GREEN LIGHT! — GO!');
         supabase.from('track_beams').update({ tree_state: 'GREEN', last_beam_event: 'GREEN LIGHT — GO!', updated_at: new Date().toISOString() }).eq('id', 1);
       }, stepDelay);
       treeTimersRef.current = [tGreen];
@@ -322,7 +383,7 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
         greenEpochRef.current = Math.round(Date.now() + clockOffsetRef.current);
         setLocalTreeDisplay('GREEN');
         playTone(880, 350);
-        setLastResultBanner(`GREEN LIGHT! (Lane ${currentLane}) — GO!`);
+        setLastResultBanner('GREEN LIGHT! — GO!');
         supabase.from('track_beams').update({ tree_state: 'GREEN', last_beam_event: 'GREEN LIGHT — GO!', updated_at: new Date().toISOString() }).eq('id', 1);
       }, stepDelay * 3);
 
@@ -330,67 +391,68 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
     }
   };
 
-  const handleVehicleLaunch = async (leaveEpochMs: number) => {
-    startPhaseRef.current = 'LAUNCHED';
-    const currentLane = laneRef.current;
+  const handleVehicleLaunch = async (targetLane: 1 | 2, leaveEpochMs: number) => {
+    if (targetLane === 1) startPhaseL1Ref.current = 'LAUNCHED';
+    else startPhaseL2Ref.current = 'LAUNCHED';
+
     const greenEpoch = greenEpochRef.current;
     const isRedLight = !greenEpoch || leaveEpochMs < greenEpoch;
     const rtMs = greenEpoch ? leaveEpochMs - greenEpoch : -100;
     const rtSec = (rtMs / 1000).toFixed(3);
 
     if (isRedLight) {
-      clearTreeTimers();
       setLocalTreeDisplay('RED_FOUL');
       playTone(220, 500);
-      setLastResultBanner(`RED LIGHT FOUL (Lane ${currentLane}) — Left ${rtSec}s early!`);
+      setLastResultBanner(`RED LIGHT FOUL (Lane ${targetLane}) — Left ${rtSec}s early!`);
 
       await supabase.from('optical_gates').update({
-        ...(currentLane === 1
+        ...(targetLane === 1
           ? { lane_1_start_epoch_ms: leaveEpochMs, lane_1_rt_ms: rtMs, lane_1_foul: true, lane_1_status: 'RUNNING' }
           : { lane_2_start_epoch_ms: leaveEpochMs, lane_2_rt_ms: rtMs, lane_2_foul: true, lane_2_status: 'RUNNING' }),
-        last_event: `RED LIGHT FOUL — LANE ${currentLane} (${rtSec}s)`,
+        last_event: `RED LIGHT FOUL — LANE ${targetLane} (${rtSec}s)`,
         updated_at: new Date().toISOString(),
       }).eq('id', 1);
 
       await supabase.from('track_beams').update({
-        ...(currentLane === 1 ? { lane_1_pre_stage: false, lane_1_stage: false } : { lane_2_pre_stage: false, lane_2_stage: false }),
-        tree_state: currentLane === 1 ? 'RED_LANE_1' : 'RED_LANE_2',
-        last_beam_event: `FOUL — LANE ${currentLane} RED LIGHT (${rtSec}s)`,
+        ...(targetLane === 1 ? { lane_1_pre_stage: false, lane_1_stage: false } : { lane_2_pre_stage: false, lane_2_stage: false }),
+        tree_state: targetLane === 1 ? 'RED_LANE_1' : 'RED_LANE_2',
+        last_beam_event: `FOUL — LANE ${targetLane} RED LIGHT (${rtSec}s)`,
         updated_at: new Date().toISOString(),
       }).eq('id', 1);
     } else {
-      setLastResultBanner(`LAUNCHED (Lane ${currentLane}) — RT: +${rtSec}s | Clock Running!`);
+      setLastResultBanner(`LAUNCHED (Lane ${targetLane}) — RT: +${rtSec}s | Clock Running!`);
 
       await supabase.from('optical_gates').update({
-        ...(currentLane === 1
+        ...(targetLane === 1
           ? { lane_1_start_epoch_ms: leaveEpochMs, lane_1_rt_ms: rtMs, lane_1_foul: false, lane_1_status: 'RUNNING' }
           : { lane_2_start_epoch_ms: leaveEpochMs, lane_2_rt_ms: rtMs, lane_2_foul: false, lane_2_status: 'RUNNING' }),
-        last_event: `LANE ${currentLane} LAUNCHED (RT ${rtSec}s)`,
+        last_event: `LANE ${targetLane} LAUNCHED (RT ${rtSec}s)`,
         updated_at: new Date().toISOString(),
       }).eq('id', 1);
 
       await supabase.from('track_beams').update({
-        ...(currentLane === 1 ? { lane_1_pre_stage: false, lane_1_stage: false } : { lane_2_pre_stage: false, lane_2_stage: false }),
-        last_beam_event: `LANE ${currentLane} ON TRACK (RT ${rtSec}s)`,
+        ...(targetLane === 1 ? { lane_1_pre_stage: false, lane_1_stage: false } : { lane_2_pre_stage: false, lane_2_stage: false }),
+        last_beam_event: `LANE ${targetLane} ON TRACK (RT ${rtSec}s)`,
         updated_at: new Date().toISOString(),
       }).eq('id', 1);
     }
   };
 
-  const handleFinishSpeedTrap = async (trapEntryEpochMs: number, trapExitEpochMs: number) => {
-    const currentLane = laneRef.current;
+  const handleFinishSpeedTrap = async (targetLane: 1 | 2, trapEntryEpochMs: number, trapExitEpochMs: number) => {
     const gState = gateStateRef.current;
-    const startEpoch = currentLane === 1 ? gState?.lane_1_start_epoch_ms : gState?.lane_2_start_epoch_ms;
-    const rtMs = currentLane === 1 ? gState?.lane_1_rt_ms || 0 : gState?.lane_2_rt_ms || 0;
-    const isFoul = currentLane === 1 ? Boolean(gState?.lane_1_foul) : Boolean(gState?.lane_2_foul);
-    const entryId = (currentLane === 1 ? gState?.lane_1_entry_id : gState?.lane_2_entry_id) || selectedDriverRef.current;
+    const startEpoch = targetLane === 1 ? gState?.lane_1_start_epoch_ms : gState?.lane_2_start_epoch_ms;
+    const rtMs = targetLane === 1 ? gState?.lane_1_rt_ms || 0 : gState?.lane_2_rt_ms || 0;
+    const isFoul = targetLane === 1 ? Boolean(gState?.lane_1_foul) : Boolean(gState?.lane_2_foul);
+    const entryId = targetLane === 1
+      ? gState?.lane_1_entry_id || lane1DriverRef.current
+      : gState?.lane_2_entry_id || lane2DriverRef.current;
 
     const trapDeltaSec = Math.max(0.008, (trapExitEpochMs - trapEntryEpochMs) / 1000);
     const spacingM = parseFloat(trapSpacingRef.current) || 2.0;
     const actualTrapSpeedKmh = Number(((spacingM / trapDeltaSec) * 3.6).toFixed(1));
 
     if (!startEpoch) {
-      setLastResultBanner(`FINISH TRAP SPEED (Lane ${currentLane}): ${actualTrapSpeedKmh} km/h (No active start)`);
+      setLastResultBanner(`FINISH TRAP (Lane ${targetLane}): ${actualTrapSpeedKmh} km/h (No active start)`);
       return;
     }
 
@@ -400,14 +462,16 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
     const statusNote = isFoul ? 'RED LIGHT' : 'OK';
     const todayDate = computeTodaySast();
 
-    playTone(980, 300);
+    playTone(targetLane === 1 ? 980 : 1120, 280);
     const driver = entriesRef.current.find((d) => d.id === entryId);
-    const driverLabel = driver ? `#${driver.permanent_number} ${driver.full_name}` : 'Race Car';
-    const carLabel = driver ? `${driver.car_make} ${driver.car_model}` : `Lane ${currentLane}`;
+    const driverLabel = driver ? `#${driver.permanent_number} ${driver.full_name}` : `Lane ${targetLane} Car`;
+    const carLabel = driver ? `${driver.car_make} ${driver.car_model}` : `Lane ${targetLane}`;
 
-    setLastResultBanner(`FINISH (Lane ${currentLane}): ${driverLabel} — ${elapsedSec}s @ ${actualTrapSpeedKmh} km/h (${statusNote})`);
+    setLastResultBanner(`FINISH (Lane ${targetLane}): ${driverLabel} — ${elapsedSec}s @ ${actualTrapSpeedKmh} km/h (${statusNote})`);
 
     const snapshotUrl = await captureAndUploadFinishSnapshot({
+      targetLane,
+      isDual: formatRef.current === 'DUAL',
       driverLabel,
       carLabel,
       elapsedSec,
@@ -416,13 +480,15 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
       statusNote,
       dateStr: todayDate,
     });
-    if (snapshotUrl) setLastSnapshotUrl(snapshotUrl);
+    if (snapshotUrl) {
+      setLastSnapshots((prev) => [...prev.filter((s) => s.lane !== targetLane), { lane: targetLane, url: snapshotUrl }]);
+    }
 
     const gatePatch: Record<string, any> = {
       updated_at: new Date().toISOString(),
-      last_event: `FINISH L${currentLane}: ${elapsedSec}s @ ${actualTrapSpeedKmh} km/h`,
+      last_event: `FINISH L${targetLane}: ${elapsedSec}s @ ${actualTrapSpeedKmh} km/h`,
     };
-    if (currentLane === 1) {
+    if (targetLane === 1) {
       gatePatch.lane_1_start_epoch_ms = null;
       gatePatch.lane_1_foul = false;
       gatePatch.lane_1_status = 'FINISHED';
@@ -439,6 +505,8 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
           entry_id: entryId,
           event_name: 'ZAP Optical Timing',
           event_date: todayDate,
+          lane: targetLane,
+          race_pair_id: formatRef.current === 'DUAL' ? activePairIdRef.current : null,
           total_time_ms: elapsedMs,
           reaction_time_ms: Math.max(0, rtMs),
           penalty_ms: 0,
@@ -454,7 +522,7 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
 
     await supabase.from('track_beams').update({
       tree_state: 'IDLE',
-      last_beam_event: `FINISH L${currentLane}: ${elapsedSec}s @ ${actualTrapSpeedKmh} km/h`,
+      last_beam_event: `FINISH L${targetLane}: ${elapsedSec}s @ ${actualTrapSpeedKmh} km/h`,
       updated_at: new Date().toISOString(),
     }).eq('id', 1);
   };
@@ -475,74 +543,137 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
     if (canvas.height !== h) canvas.height = h;
     ctx.drawImage(video, 0, 0, w, h);
 
+    const isDual = formatRef.current === 'DUAL';
+    const halfH = Math.floor(h / 2);
     const stripWidth = 4;
-    const dataA = ctx.getImageData(46, 0, stripWidth, h).data;
-    const dataB = ctx.getImageData(110, 0, stripWidth, h).data;
 
-    if (!baseStripARef.current || !baseStripBRef.current) {
-      baseStripARef.current = new Uint8ClampedArray(dataA);
-      baseStripBRef.current = new Uint8ClampedArray(dataB);
+    // Sample Lane 1 (Top half: y=0..halfH) and Lane 2 (Bottom half: y=halfH..h)
+    const dataL1A = ctx.getImageData(46, 0, stripWidth, isDual ? halfH : h).data;
+    const dataL1B = ctx.getImageData(110, 0, stripWidth, isDual ? halfH : h).data;
+    const dataL2A = isDual ? ctx.getImageData(46, halfH, stripWidth, halfH).data : null;
+    const dataL2B = isDual ? ctx.getImageData(110, halfH, stripWidth, halfH).data : null;
+
+    if (!baseL1ARef.current || !baseL1BRef.current || (isDual && (!baseL2ARef.current || !baseL2BRef.current))) {
+      baseL1ARef.current = new Uint8ClampedArray(dataL1A);
+      baseL1BRef.current = new Uint8ClampedArray(dataL1B);
+      if (isDual && dataL2A && dataL2B) {
+        baseL2ARef.current = new Uint8ClampedArray(dataL2A);
+        baseL2BRef.current = new Uint8ClampedArray(dataL2B);
+      }
     } else {
       const calcDelta = (curr: Uint8ClampedArray, base: Uint8ClampedArray) => {
         let sum = 0;
-        const pixels = stripWidth * h;
+        const pixels = curr.length / 4;
         for (let i = 0; i < curr.length; i += 4) {
           sum += (Math.abs(curr[i] - base[i]) + Math.abs(curr[i + 1] - base[i + 1]) + Math.abs(curr[i + 2] - base[i + 2])) / 3;
         }
         return Math.round(sum / pixels);
       };
 
-      const dA = calcDelta(dataA, baseStripARef.current);
-      const dB = calcDelta(dataB, baseStripBRef.current);
-      setDeltaA(dA);
-      setDeltaB(dB);
+      const d1A = calcDelta(dataL1A, baseL1ARef.current);
+      const d1B = calcDelta(dataL1B, baseL1BRef.current);
+      setDeltaL1A(d1A);
+      setDeltaL1B(d1B);
 
-      const brokenA = dA >= sensitivityRef.current;
-      const brokenB = dB >= sensitivityRef.current;
-      setBeamAState(brokenA);
-      setBeamBState(brokenB);
+      const b1A = d1A >= sensitivityRef.current;
+      const b1B = d1B >= sensitivityRef.current;
+      setBeamL1A(b1A);
+      setBeamL1B(b1B);
+
+      let b2A = false;
+      let b2B = false;
+      if (isDual && dataL2A && dataL2B && baseL2ARef.current && baseL2BRef.current) {
+        const d2A = calcDelta(dataL2A, baseL2ARef.current);
+        const d2B = calcDelta(dataL2B, baseL2BRef.current);
+        setDeltaL2A(d2A);
+        setDeltaL2B(d2B);
+        b2A = d2A >= sensitivityRef.current;
+        b2B = d2B >= sensitivityRef.current;
+        setBeamL2A(b2A);
+        setBeamL2B(b2B);
+      }
 
       const nowPerf = performance.now();
       const syncedEpoch = Math.round(Date.now() + clockOffsetRef.current);
 
-      if (armedRef.current && nowPerf > finishCooldownUntilRef.current) {
-        if (roleRef.current === 'START') {
-          const currentLane = laneRef.current;
-          if (brokenA !== prevPreStageBrokenRef.current && startPhaseRef.current === 'WAITING_STAGE') {
-            prevPreStageBrokenRef.current = brokenA;
-            supabase.from('track_beams').update({
-              ...(currentLane === 1 ? { lane_1_pre_stage: brokenA } : { lane_2_pre_stage: brokenA }),
-              last_beam_event: brokenA ? `Lane ${currentLane} Pre-Stage Broken` : `Lane ${currentLane} Pre-Stage Clear`,
-              updated_at: new Date().toISOString(),
-            }).eq('id', 1);
-          }
-
-          if (brokenB !== prevStageBrokenRef.current) {
-            prevStageBrokenRef.current = brokenB;
-            if (brokenB && startPhaseRef.current === 'WAITING_STAGE') {
+      if (armedRef.current) {
+        // Process Lane 1 (or single active lane)
+        const primaryLane: 1 | 2 = isDual ? 1 : laneRef.current;
+        if (nowPerf > cooldownL1UntilRef.current) {
+          if (roleRef.current === 'START') {
+            if (b1A !== prevPreStageL1Ref.current && startPhaseL1Ref.current === 'WAITING_STAGE') {
+              prevPreStageL1Ref.current = b1A;
               supabase.from('track_beams').update({
-                ...(currentLane === 1 ? { lane_1_stage: true } : { lane_2_stage: true }),
+                ...(primaryLane === 1 ? { lane_1_pre_stage: b1A } : { lane_2_pre_stage: b1A }),
+                last_beam_event: b1A ? `Lane ${primaryLane} Pre-Stage Broken` : `Lane ${primaryLane} Pre-Stage Clear`,
                 updated_at: new Date().toISOString(),
               }).eq('id', 1);
-              startChristmasTreeSequence();
-            } else if (!brokenB && startPhaseRef.current === 'TREE_RUNNING') {
-              handleVehicleLaunch(syncedEpoch);
+            }
+            if (b1B !== prevStageL1Ref.current) {
+              prevStageL1Ref.current = b1B;
+              if (b1B && startPhaseL1Ref.current === 'WAITING_STAGE') {
+                supabase.from('track_beams').update({
+                  ...(primaryLane === 1 ? { lane_1_stage: true } : { lane_2_stage: true }),
+                  updated_at: new Date().toISOString(),
+                }).eq('id', 1);
+                startChristmasTreeSequence(primaryLane);
+              } else if (!b1B && startPhaseL1Ref.current === 'TREE_RUNNING') {
+                handleVehicleLaunch(primaryLane, syncedEpoch);
+              }
+            }
+          } else {
+            if (b1A && !trapEntryL1Ref.current) {
+              trapEntryL1Ref.current = syncedEpoch;
+            } else if (b1B && trapEntryL1Ref.current) {
+              const entryEpoch = trapEntryL1Ref.current;
+              trapEntryL1Ref.current = null;
+              cooldownL1UntilRef.current = nowPerf + 3000;
+              handleFinishSpeedTrap(primaryLane, entryEpoch, syncedEpoch);
             }
           }
-        } else {
-          if (brokenA && !finishTrapEntryEpochRef.current) {
-            finishTrapEntryEpochRef.current = syncedEpoch;
-          } else if (brokenB && finishTrapEntryEpochRef.current) {
-            const entryEpoch = finishTrapEntryEpochRef.current;
-            finishTrapEntryEpochRef.current = null;
-            finishCooldownUntilRef.current = nowPerf + 3000;
-            handleFinishSpeedTrap(entryEpoch, syncedEpoch);
+        }
+
+        // Process Lane 2 (Bottom half when in 2-Lane Split Mode)
+        if (isDual && nowPerf > cooldownL2UntilRef.current) {
+          if (roleRef.current === 'START') {
+            if (b2A !== prevPreStageL2Ref.current && startPhaseL2Ref.current === 'WAITING_STAGE') {
+              prevPreStageL2Ref.current = b2A;
+              supabase.from('track_beams').update({
+                lane_2_pre_stage: b2A,
+                last_beam_event: b2A ? 'Lane 2 Pre-Stage Broken' : 'Lane 2 Pre-Stage Clear',
+                updated_at: new Date().toISOString(),
+              }).eq('id', 1);
+            }
+            if (b2B !== prevStageL2Ref.current) {
+              prevStageL2Ref.current = b2B;
+              if (b2B && startPhaseL2Ref.current === 'WAITING_STAGE') {
+                supabase.from('track_beams').update({ lane_2_stage: true, updated_at: new Date().toISOString() }).eq('id', 1);
+                startChristmasTreeSequence(2);
+              } else if (!b2B && startPhaseL2Ref.current === 'TREE_RUNNING') {
+                handleVehicleLaunch(2, syncedEpoch);
+              }
+            }
+          } else {
+            if (b2A && !trapEntryL2Ref.current) {
+              trapEntryL2Ref.current = syncedEpoch;
+            } else if (b2B && trapEntryL2Ref.current) {
+              const entryEpoch = trapEntryL2Ref.current;
+              trapEntryL2Ref.current = null;
+              cooldownL2UntilRef.current = nowPerf + 3000;
+              handleFinishSpeedTrap(2, entryEpoch, syncedEpoch);
+            }
           }
         }
-      } else if (!armedRef.current) {
-        for (let i = 0; i < dataA.length; i++) {
-          baseStripARef.current[i] = Math.round(baseStripARef.current[i] * 0.9 + dataA[i] * 0.1);
-          baseStripBRef.current[i] = Math.round(baseStripBRef.current[i] * 0.9 + dataB[i] * 0.1);
+      } else {
+        for (let i = 0; i < dataL1A.length; i++) {
+          baseL1ARef.current[i] = Math.round(baseL1ARef.current[i] * 0.9 + dataL1A[i] * 0.1);
+          baseL1BRef.current[i] = Math.round(baseL1BRef.current[i] * 0.9 + dataL1B[i] * 0.1);
+        }
+        if (isDual && dataL2A && dataL2B && baseL2ARef.current && baseL2BRef.current) {
+          for (let i = 0; i < dataL2A.length; i++) {
+            baseL2ARef.current[i] = Math.round(baseL2ARef.current[i] * 0.9 + dataL2A[i] * 0.1);
+            baseL2BRef.current[i] = Math.round(baseL2BRef.current[i] * 0.9 + dataL2B[i] * 0.1);
+          }
         }
       }
     }
@@ -550,21 +681,20 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
   };
 
   const assignLaneDriver = async (targetLane: 1 | 2, entryId: string) => {
-    setSelectedDriverId(entryId);
+    if (targetLane === 1) setLane1DriverId(entryId);
+    else setLane2DriverId(entryId);
     const patch = targetLane === 1
       ? { lane_1_entry_id: entryId || null, updated_at: new Date().toISOString() }
       : { lane_2_entry_id: entryId || null, updated_at: new Date().toISOString() };
     await supabase.from('optical_gates').update(patch).eq('id', 1);
   };
 
-  const activeLaneEntryId = lane === 1 ? gateState?.lane_1_entry_id || '' : gateState?.lane_2_entry_id || '';
-
   return (
     <div className="bg-zinc-900 border-2 border-amber-500/50 rounded-2xl p-5 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-3">
         <div>
           <span className="text-[11px] font-black uppercase tracking-widest text-amber-400">
-            Trackmate-Style Optical Staging, Tree & Photo-Finish Speed Trap
+            Trackmate-Style 2-Lane Optical Tree & Photo-Finish Split
           </span>
           <h3 className="text-xl font-black uppercase">ZAP Optical Beam Gate</h3>
         </div>
@@ -573,7 +703,8 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      {/* Mode & Role Selectors */}
+      <div className="grid sm:grid-cols-2 gap-3">
         <div>
           <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">1. Phone Position</label>
           <div className="grid grid-cols-2 bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs font-black">
@@ -582,85 +713,117 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
           </div>
         </div>
         <div>
-          <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">2. Track Lane</label>
+          <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">2. Camera Split Format</label>
           <div className="grid grid-cols-2 bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs font-black">
-            <button type="button" onClick={() => setLane(1)} className={`py-2 rounded-lg transition ${lane === 1 ? 'bg-red-600 text-white' : 'text-zinc-400'}`}>LANE 1</button>
-            <button type="button" onClick={() => setLane(2)} className={`py-2 rounded-lg transition ${lane === 2 ? 'bg-red-600 text-white' : 'text-zinc-400'}`}>LANE 2</button>
+            <button type="button" onClick={() => setTrackFormat('DUAL')} className={`py-2 rounded-lg transition ${trackFormat === 'DUAL' ? 'bg-red-600 text-white' : 'text-zinc-400'}`}>2-LANE SPLIT</button>
+            <button type="button" onClick={() => setTrackFormat('SINGLE')} className={`py-2 rounded-lg transition ${trackFormat === 'SINGLE' ? 'bg-red-600 text-white' : 'text-zinc-400'}`}>1-LANE SOLO</button>
           </div>
         </div>
       </div>
 
-      <div className="grid sm:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">3. Active Driver in Lane {lane}</label>
-          <select value={activeLaneEntryId || selectedDriverId} onChange={(e) => assignLaneDriver(lane, e.target.value)} className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-semibold">
-            <option value="">-- Select Driver for Lane {lane} --</option>
-            {entries.map((entry) => (
-              <option key={entry.id} value={entry.id}>#{entry.permanent_number} — {entry.full_name} ({entry.car_make} {entry.car_model})</option>
-            ))}
-          </select>
-        </div>
-
-        {role === 'START' ? (
+      {/* Driver Assignment(s) */}
+      {trackFormat === 'DUAL' ? (
+        <div className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">4. Auto-Tree Countdown Mode</label>
+            <label className="block text-[11px] font-bold uppercase text-red-400 mb-1">Lane 1 Driver (Top Split)</label>
+            <select value={lane1DriverId} onChange={(e) => assignLaneDriver(1, e.target.value)} className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-semibold">
+              <option value="">-- Select Lane 1 Driver --</option>
+              {entries.map((entry) => (
+                <option key={entry.id} value={entry.id}>#{entry.permanent_number} — {entry.full_name} ({entry.car_make} {entry.car_model})</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase text-amber-400 mb-1">Lane 2 Driver (Bottom Split)</label>
+            <select value={lane2DriverId} onChange={(e) => assignLaneDriver(2, e.target.value)} className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-semibold">
+              <option value="">-- Select Lane 2 Driver --</option>
+              {entries.map((entry) => (
+                <option key={entry.id} value={entry.id}>#{entry.permanent_number} — {entry.full_name} ({entry.car_make} {entry.car_model})</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      ) : (
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">Solo Lane</label>
             <div className="grid grid-cols-2 bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs font-black">
-              <button type="button" onClick={() => setTreeMode('SPORTSMAN')} className={`py-2 rounded-lg transition ${treeMode === 'SPORTSMAN' ? 'bg-red-600 text-white' : 'text-zinc-400'}`}>.500 Full Tree</button>
-              <button type="button" onClick={() => setTreeMode('PRO')} className={`py-2 rounded-lg transition ${treeMode === 'PRO' ? 'bg-red-600 text-white' : 'text-zinc-400'}`}>.400 Pro Tree</button>
+              <button type="button" onClick={() => setLane(1)} className={`py-2 rounded-lg ${lane === 1 ? 'bg-red-600 text-white' : 'text-zinc-400'}`}>LANE 1</button>
+              <button type="button" onClick={() => setLane(2)} className={`py-2 rounded-lg ${lane === 2 ? 'bg-red-600 text-white' : 'text-zinc-400'}`}>LANE 2</button>
             </div>
           </div>
-        ) : (
           <div>
-            <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">4. Finish Speed Trap Width (Meters)</label>
-            <div className="flex gap-2">
-              <input type="number" step="0.1" value={trapSpacingMeters} onChange={(e) => setTrapSpacingMeters(e.target.value)} className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-mono font-bold" />
-              <button type="button" onClick={() => setTrapSpacingMeters('1.50')} className="px-2.5 py-2 rounded-xl bg-zinc-800 text-[11px] font-bold">1.5m</button>
-              <button type="button" onClick={() => setTrapSpacingMeters('2.00')} className="px-2.5 py-2 rounded-xl bg-zinc-800 text-[11px] font-bold">2.0m</button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {role === 'START' && (
-        <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-bold">
-            <span className={`px-2 py-1 rounded ${beamAState ? 'bg-amber-400 text-zinc-950' : 'bg-zinc-900 text-zinc-500'}`}>PRE-STAGE</span>
-            <span className={`px-2 py-1 rounded ${beamBState ? 'bg-amber-400 text-zinc-950' : 'bg-zinc-900 text-zinc-500'}`}>STAGE</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className={`w-5 h-5 rounded-full ${localTreeDisplay === 'AMBER_1' || localTreeDisplay === 'AMBER_3' ? 'bg-amber-400 shadow-md shadow-amber-400' : 'bg-zinc-800'}`} />
-            <span className={`w-5 h-5 rounded-full ${localTreeDisplay === 'AMBER_2' || localTreeDisplay === 'AMBER_3' ? 'bg-amber-400 shadow-md shadow-amber-400' : 'bg-zinc-800'}`} />
-            <span className={`w-5 h-5 rounded-full ${localTreeDisplay === 'AMBER_3' ? 'bg-amber-400 shadow-md shadow-amber-400' : 'bg-zinc-800'}`} />
-            <span className={`w-6 h-6 rounded-full ${localTreeDisplay === 'GREEN' ? 'bg-emerald-500 shadow-md shadow-emerald-500' : 'bg-zinc-800'}`} />
-            <span className={`w-6 h-6 rounded-full ${localTreeDisplay === 'RED_FOUL' ? 'bg-red-600 shadow-md shadow-red-600' : 'bg-zinc-800'}`} />
+            <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">Active Driver (Lane {lane})</label>
+            <select value={lane === 1 ? lane1DriverId : lane2DriverId} onChange={(e) => assignLaneDriver(lane, e.target.value)} className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-semibold">
+              <option value="">-- Select Driver --</option>
+              {entries.map((entry) => (
+                <option key={entry.id} value={entry.id}>#{entry.permanent_number} — {entry.full_name} ({entry.car_make} {entry.car_model})</option>
+              ))}
+            </select>
           </div>
         </div>
       )}
+
+      {/* Tree Mode or Trap Width */}
+      <div>
+        {role === 'START' ? (
+          <div className="grid grid-cols-2 bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs font-black">
+            <button type="button" onClick={() => setTreeMode('SPORTSMAN')} className={`py-2 rounded-lg transition ${treeMode === 'SPORTSMAN' ? 'bg-red-600 text-white' : 'text-zinc-400'}`}>.500 Full Tree</button>
+            <button type="button" onClick={() => setTreeMode('PRO')} className={`py-2 rounded-lg transition ${treeMode === 'PRO' ? 'bg-red-600 text-white' : 'text-zinc-400'}`}>.400 Pro Tree</button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold uppercase text-zinc-400 whitespace-nowrap">Trap Width (m):</span>
+            <input type="number" step="0.1" value={trapSpacingMeters} onChange={(e) => setTrapSpacingMeters(e.target.value)} className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-mono font-bold" />
+            <button type="button" onClick={() => setTrapSpacingMeters('1.50')} className="px-2.5 py-2 rounded-xl bg-zinc-800 text-[11px] font-bold">1.5m</button>
+            <button type="button" onClick={() => setTrapSpacingMeters('2.00')} className="px-2.5 py-2 rounded-xl bg-zinc-800 text-[11px] font-bold">2.0m</button>
+          </div>
+        )}
+      </div>
 
       {cameraError && <div className="p-3 rounded-xl bg-red-950 border border-red-500 text-red-200 text-xs">{cameraError}</div>}
 
       {lastResultBanner && (
         <div className="p-4 rounded-xl bg-emerald-950 border border-emerald-500 text-emerald-300 text-sm font-black text-center space-y-3">
           <p>{lastResultBanner}</p>
-          {lastSnapshotUrl && <img src={lastSnapshotUrl} alt="Photo finish" className="w-full max-w-md mx-auto rounded-lg border border-emerald-500/50" />}
+          {lastSnapshots.length > 0 && (
+            <div className={`grid ${lastSnapshots.length > 1 ? 'sm:grid-cols-2' : 'grid-cols-1'} gap-3`}>
+              {lastSnapshots.sort((a, b) => a.lane - b.lane).map((snap) => (
+                <img key={snap.lane} src={snap.url} alt={`Lane ${snap.lane} finish`} className="w-full rounded-lg border border-emerald-500/50" />
+              ))}
+            </div>
+          )}
         </div>
       )}
 
+      {/* Split-Lane Camera Viewport */}
       <div className="relative w-full aspect-video bg-zinc-950 rounded-xl overflow-hidden border-2 border-zinc-800 flex items-center justify-center">
         <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
         <canvas ref={canvasRef} className="hidden" />
 
         {cameraActive && (
           <>
-            <div style={{ left: '30%' }} className={`absolute inset-y-0 -translate-x-1/2 w-1.5 transition-colors ${beamAState ? 'bg-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.95)]' : armed ? 'bg-red-500/80' : 'bg-zinc-500/60'}`}>
+            {/* Horizontal Split Divider when in 2-Lane Mode */}
+            {trackFormat === 'DUAL' && (
+              <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t-2 border-dashed border-amber-400/80 pointer-events-none flex justify-between px-2">
+                <span className="bg-zinc-950/90 text-[9px] font-black text-red-400 px-1.5 py-0.5 rounded -mt-5">LANE 1 (TOP)</span>
+                <span className="bg-zinc-950/90 text-[9px] font-black text-amber-400 px-1.5 py-0.5 rounded mt-1">LANE 2 (BOTTOM)</span>
+              </div>
+            )}
+
+            {/* Beam A (30%) */}
+            <div style={{ left: '30%' }} className={`absolute inset-y-0 -translate-x-1/2 w-1.5 transition-colors ${beamL1A || beamL2A ? 'bg-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.95)]' : armed ? 'bg-red-500/80' : 'bg-zinc-500/60'}`}>
               <span className="absolute bottom-2 left-2 bg-zinc-950/90 text-[9px] font-black px-1.5 py-0.5 rounded whitespace-nowrap">{role === 'START' ? 'PRE-STAGE' : 'TRAP IN'}</span>
             </div>
-            <div style={{ left: '70%' }} className={`absolute inset-y-0 -translate-x-1/2 w-1.5 transition-colors ${beamBState ? 'bg-emerald-400 shadow-[0_0_18px_rgba(52,211,153,0.95)]' : armed ? 'bg-red-500/80' : 'bg-zinc-500/60'}`}>
+
+            {/* Beam B (70%) */}
+            <div style={{ left: '70%' }} className={`absolute inset-y-0 -translate-x-1/2 w-1.5 transition-colors ${beamL1B || beamL2B ? 'bg-emerald-400 shadow-[0_0_18px_rgba(52,211,153,0.95)]' : armed ? 'bg-red-500/80' : 'bg-zinc-500/60'}`}>
               <span className="absolute bottom-2 right-2 bg-zinc-950/90 text-[9px] font-black px-1.5 py-0.5 rounded whitespace-nowrap">{role === 'START' ? 'STAGE' : 'TRAP OUT'}</span>
             </div>
+
             <div className="absolute top-2.5 inset-x-2.5 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
               <div className="bg-zinc-950/90 px-2.5 py-1 rounded-lg text-[10px] font-mono border border-zinc-800">
-                A:<strong>{deltaA}</strong> B:<strong>{deltaB}</strong> (Trig:{sensitivity})
+                L1:{deltaL1A}/{deltaL1B} {trackFormat === 'DUAL' ? `• L2:${deltaL2A}/${deltaL2B}` : ''} (Trig:{sensitivity})
               </div>
               <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase ${armed ? 'bg-red-600 text-white animate-pulse' : 'bg-zinc-800 text-zinc-300'}`}>
                 {armed ? `${role} ARMED` : 'DISARMED'}
@@ -671,7 +834,7 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
 
         {!cameraActive && (
           <button type="button" onClick={startCamera} className="px-6 py-3.5 rounded-xl bg-red-600 hover:bg-red-500 font-black uppercase tracking-wider text-sm transition">
-            Enable Dual-Beam Camera
+            Enable Dual-Lane Camera
           </button>
         )}
       </div>
@@ -688,7 +851,7 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
           <div className="grid grid-cols-2 gap-3">
             {!armed ? (
               <button type="button" onClick={calibrateAndArm} className="col-span-2 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-black uppercase tracking-wider transition">
-                Calibrate & Arm {role} Gate
+                Calibrate & Arm {trackFormat === 'DUAL' ? '2-Lane' : 'Solo'} {role} Gate
               </button>
             ) : (
               <>
