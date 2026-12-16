@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { DriverAvatar } from '@/components/DriverAvatar';
+import { LiveBeamMonitor } from '@/components/LiveBeamMonitor';
 
 export default function StagingScreenPage() {
   const [stagedDrivers, setStagedDrivers] = useState<any[]>([]);
@@ -47,6 +48,9 @@ export default function StagingScreenPage() {
           Now in Staging / On Track
         </h1>
       </div>
+
+      {/* Live Read-Only Beam & Christmas Tree Telemetry */}
+      <LiveBeamMonitor allowControl={false} />
 
       {stagedDrivers.length === 0 ? (
         <div className="bg-zinc-900/60 border border-dashed border-zinc-800 rounded-2xl p-12 sm:p-16 text-center">
