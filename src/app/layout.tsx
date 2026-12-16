@@ -3,7 +3,7 @@ import Link from 'next/link';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'APEX TIMING | Motor Racing Timing & Live Results',
+  title: 'ZAP Timing Systems | Motor Racing Timing & Live Results',
   description: 'Unified driver registration, staging display, and live class podiums',
 };
 
@@ -14,7 +14,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <nav className="border-b border-zinc-800 bg-zinc-900/90 backdrop-blur sticky top-0 z-50">
           <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
             <Link href="/" className="font-black tracking-wider text-xl text-red-500">
-              APEX<span className="text-white">TIMING</span>
+              ZAP <span className="text-white">TIMING SYSTEMS</span>
             </Link>
             <div className="flex gap-2 sm:gap-6 text-sm font-semibold">
               <Link href="/register" className="hover:text-red-400 transition">Entry Form</Link>

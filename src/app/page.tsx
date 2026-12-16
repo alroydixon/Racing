@@ -32,7 +32,7 @@ export default function HomePage() {
     <div className="space-y-8">
       <div className="border-l-4 border-red-600 pl-4">
         <h1 className="text-3xl sm:text-4xl font-black uppercase tracking-tight">
-          Race Day Operations Hub
+          ZAP Timing Systems — Race Day Hub
         </h1>
         <p className="text-zinc-400 mt-1">
           Unified registration, automated classing, live staging, and instant podium broadcasting.
