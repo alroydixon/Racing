@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { DriverAvatar } from '@/components/DriverAvatar';
 
 export default function StagingScreenPage() {
   const [stagedDrivers, setStagedDrivers] = useState<any[]>([]);
@@ -75,11 +76,7 @@ export default function StagingScreenPage() {
               </div>
 
               <div className="flex items-center gap-6 my-6">
-                <img
-                  src={driver.avatar_url}
-                  alt={driver.full_name}
-                  className="w-28 h-28 rounded-2xl object-cover border-2 border-zinc-700"
-                />
+                <DriverAvatar src={driver.avatar_url} name={driver.full_name} className="w-28 h-28 rounded-2xl border-2 border-zinc-700" textSize="text-4xl" />
                 <div>
                   <h2 className="text-3xl font-black tracking-tight">{driver.full_name}</h2>
                   <p className="text-red-400 font-bold text-sm mt-1">

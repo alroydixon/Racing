@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { DriverAvatar } from '@/components/DriverAvatar';
 
 export default function LiveResultsPage() {
   const [results, setResults] = useState<any[]>([]);
@@ -85,11 +86,7 @@ export default function LiveResultsPage() {
                       key={driver.entry_id}
                       className={`bg-zinc-900 border-2 ${borders[idx]} rounded-2xl p-5 flex items-center gap-4`}
                     >
-                      <img
-                        src={driver.avatar_url}
-                        alt={driver.full_name}
-                        className="w-16 h-16 rounded-full object-cover border-2 border-zinc-700"
-                      />
+                      <DriverAvatar src={driver.avatar_url} name={driver.full_name} className="w-16 h-16 rounded-full border-2 border-zinc-700" textSize="text-xl" />
                       <div className="min-w-0 flex-1">
                         <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
                           {medals[idx]}

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { DriverAvatar } from '@/components/DriverAvatar';
 
 export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
@@ -71,11 +72,7 @@ export default function RegisterPage() {
         <span className="inline-block bg-emerald-500/20 text-emerald-400 text-xs font-bold uppercase px-3 py-1 rounded-full">
           Registration Confirmed
         </span>
-        <img
-          src={confirmedEntry.avatar_url}
-          alt={confirmedEntry.full_name}
-          className="w-28 h-28 rounded-full mx-auto border-4 border-red-600 object-cover"
-        />
+        <DriverAvatar src={confirmedEntry.avatar_url} name={confirmedEntry.full_name} className="w-28 h-28 rounded-full mx-auto border-4 border-red-600" textSize="text-4xl" />
         <div>
           <p className="text-zinc-400 text-sm uppercase font-semibold">Permanent Race Number</p>
           <p className="text-6xl font-black text-red-500">#{confirmedEntry.permanent_number}</p>

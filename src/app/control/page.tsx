@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import { DriverAvatar } from '@/components/DriverAvatar';
 
 const MARSHAL_PIN = '2026';
 
@@ -318,7 +319,7 @@ export default function RaceControlPage() {
               className="flex flex-wrap items-center justify-between gap-4 bg-zinc-900 border border-zinc-800 rounded-xl p-4"
             >
               <div className="flex items-center gap-3">
-                <img src={driver.avatar_url} alt="" className="w-11 h-11 rounded-full object-cover" />
+                <DriverAvatar src={driver.avatar_url} name={driver.full_name} className="w-11 h-11 rounded-full" textSize="text-sm" />
                 <div>
                   <p className="font-bold">
                     <span className="text-red-500 mr-2">#{driver.permanent_number}</span>
