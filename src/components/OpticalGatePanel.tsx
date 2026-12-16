@@ -37,6 +37,7 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
   const gateStateRef = useRef<any>(null);
   const entriesRef = useRef<any[]>([]);
   const distanceRef = useRef<string>('402.34');
+  const selectedDriverRef = useRef<string>('');
 
   useEffect(() => { armedRef.current = armed; }, [armed]);
   useEffect(() => { sensitivityRef.current = sensitivity; }, [sensitivity]);
@@ -46,6 +47,7 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
   useEffect(() => { gateStateRef.current = gateState; }, [gateState]);
   useEffect(() => { entriesRef.current = entries; }, [entries]);
   useEffect(() => { distanceRef.current = distanceMeters; }, [distanceMeters]);
+  useEffect(() => { selectedDriverRef.current = selectedDriverId; }, [selectedDriverId]);
 
   const syncClock = async () => {
     let bestRtt = Infinity;
@@ -73,28 +75,31 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
   useEffect(() => {
     syncClock();
 
-    supabase
-      .from('race_entries')
-      .select('id, permanent_number, full_name, car_make, car_model')
-      .order('permanent_number', { ascending: true })
-      .then(({ data }) => {
-        if (data) {
-          setEntries(data);
-          if (data.length > 0) setSelectedDriverId(data[0].id);
-        }
-      });
+    Promise.all([
+      supabase
+        .from('race_entries')
+        .select('id, permanent_number, full_name, car_make, car_model')
+        .order('permanent_number', { ascending: true }),
+      supabase.from('optical_gates').select('*').eq('id', 1).single(),
+    ]).then(async ([{ data: entryList }, { data: gData }]) => {
+      if (entryList) setEntries(entryList);
+      if (gData) {
+        setGateState(gData);
+        if (gData.track_distance_m) setDistanceMeters(String(gData.track_distance_m));
 
-    supabase
-      .from('optical_gates')
-      .select('*')
-      .eq('id', 1)
-      .single()
-      .then(({ data }) => {
-        if (data) {
-          setGateState(data);
-          if (data.track_distance_m) setDistanceMeters(String(data.track_distance_m));
+        // If Lane 1 has no driver assigned yet, automatically assign and save the first registered driver
+        if (!gData.lane_1_entry_id && entryList && entryList.length > 0) {
+          const defaultId = entryList[0].id;
+          setSelectedDriverId(defaultId);
+          await supabase
+            .from('optical_gates')
+            .update({ lane_1_entry_id: defaultId, updated_at: new Date().toISOString() })
+            .eq('id', 1);
+        } else if (gData.lane_1_entry_id) {
+          setSelectedDriverId(gData.lane_1_entry_id);
         }
-      });
+      }
+    });
 
     const channel = supabase
       .channel('optical-gates-sync')
@@ -186,7 +191,9 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
     } else {
       const startEpoch =
         currentLane === 1 ? gState?.lane_1_start_epoch_ms : gState?.lane_2_start_epoch_ms;
-      const entryId = currentLane === 1 ? gState?.lane_1_entry_id : gState?.lane_2_entry_id;
+      const entryId =
+        (currentLane === 1 ? gState?.lane_1_entry_id : gState?.lane_2_entry_id) ||
+        selectedDriverRef.current;
 
       if (!startEpoch) {
         setLastResultBanner(
@@ -466,16 +473,16 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
                   : 'bg-amber-400/70'
               }`}
             />
-            <div className="absolute top-3 left-3 bg-zinc-950/85 px-3 py-1.5 rounded-lg text-xs font-mono border border-zinc-800">
-              Motion Delta: <strong>{liveDeltaScore}</strong> / Trigger: <strong>{sensitivity}</strong>
-            </div>
-            <div className="absolute top-3 right-3">
+            <div className="absolute top-2.5 inset-x-2.5 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
+              <div className="bg-zinc-950/90 px-2.5 py-1 rounded-lg text-[11px] font-mono border border-zinc-800">
+                Delta: <strong>{liveDeltaScore}</strong> / Trig: <strong>{sensitivity}</strong>
+              </div>
               <span
-                className={`px-3 py-1 rounded-full text-xs font-black uppercase ${
+                className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase ${
                   armed ? 'bg-red-600 text-white animate-pulse' : 'bg-zinc-800 text-zinc-300'
                 }`}
               >
-                {armed ? `${role} BEAM ARMED` : 'DISARMED'}
+                {armed ? `${role} ARMED` : 'DISARMED'}
               </span>
             </div>
           </>
