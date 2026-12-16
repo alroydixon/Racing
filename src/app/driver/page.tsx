@@ -1,0 +1,687 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { supabase } from '@/lib/supabase';
+import { DriverAvatar } from '@/components/DriverAvatar';
+
+export default function DriverPortalPage() {
+  const [authMode, setAuthMode] = useState<'login' | 'activate'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authMessage, setAuthMessage] = useState<string | null>(null);
+
+  const [sessionUser, setSessionUser] = useState<any>(null);
+  const [driverProfile, setDriverProfile] = useState<any>(null);
+  const [myRuns, setMyRuns] = useState<any[]>([]);
+  const [loadingPortal, setLoadingPortal] = useState(true);
+
+  // Event Filter & Head-to-Head State
+  const [selectedEventDate, setSelectedEventDate] = useState('');
+  const [eventAllRuns, setEventAllRuns] = useState<any[]>([]);
+  const [rivalEntryId, setRivalEntryId] = useState('');
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      const user = data.session?.user ?? null;
+      setSessionUser(user);
+      if (user) {
+        loadDriverData(user);
+      } else {
+        setLoadingPortal(false);
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const user = session?.user ?? null;
+      setSessionUser(user);
+      if (user) {
+        loadDriverData(user);
+      } else {
+        setDriverProfile(null);
+        setMyRuns([]);
+        setLoadingPortal(false);
+      }
+    });
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const loadDriverData = async (user: any) => {
+    setLoadingPortal(true);
+    const userEmail = (user.email || '').trim().toLowerCase();
+
+    // Match driver entry by user_id or registration email
+    const { data: entry } = await supabase
+      .from('race_entries')
+      .select('*, racing_classes(name)')
+      .ilike('email', userEmail)
+      .single();
+
+    if (entry) {
+      if (!entry.user_id) {
+        await supabase.from('race_entries').update({ user_id: user.id }).eq('id', entry.id);
+      }
+      setDriverProfile(entry);
+
+      const { data: runs } = await supabase
+        .from('race_runs')
+        .select('*')
+        .eq('entry_id', entry.id)
+        .order('recorded_at', { ascending: false });
+
+      if (runs) {
+        setMyRuns(runs);
+        if (runs.length > 0) {
+          setSelectedEventDate(runs[0].event_date);
+        }
+      }
+    }
+    setLoadingPortal(false);
+  };
+
+  // Load all drivers' runs for the selected event date (for Head-to-Head comparison)
+  useEffect(() => {
+    if (!selectedEventDate || !driverProfile) return;
+
+    supabase
+      .from('public_event_comparison_runs')
+      .select('*')
+      .eq('event_date', selectedEventDate)
+      .order('final_time_ms', { ascending: true })
+      .then(({ data }) => {
+        if (data) {
+          setEventAllRuns(data);
+          const otherDrivers = Array.from(
+            new Map(
+              data
+                .filter((r: any) => r.entry_id !== driverProfile.id)
+                .map((r: any) => [r.entry_id, r])
+            ).values()
+          );
+          if (otherDrivers.length > 0 && !otherDrivers.some((d: any) => d.entry_id === rivalEntryId)) {
+            setRivalEntryId(otherDrivers[0].entry_id);
+          } else if (otherDrivers.length === 0) {
+            setRivalEntryId('');
+          }
+        }
+      });
+  }, [selectedEventDate, driverProfile]);
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthMessage(null);
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    try {
+      if (authMode === 'activate') {
+        // Verify email exists in race_entries before allowing account activation
+        const { data: existingEntry } = await supabase
+          .from('race_entries')
+          .select('id, full_name, permanent_number')
+          .ilike('email', cleanEmail)
+          .single();
+
+        if (!existingEntry) {
+          throw new Error(
+            'No race entry found with this email. Please register on the Entry Form first using this exact email.'
+          );
+        }
+
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+        });
+
+        if (error) throw error;
+        if (!data.session) {
+          setAuthMessage(
+            'Account created! Check your email to confirm, or sign in if email confirmation is disabled.'
+          );
+          setAuthMode('login');
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+        if (error) throw error;
+      }
+    } catch (err: any) {
+      setAuthError(err.message || 'Authentication failed');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+  };
+
+  if (loadingPortal) {
+    return (
+      <div className="max-w-md mx-auto mt-16 text-center text-zinc-400 font-semibold">
+        Loading Driver Portal...
+      </div>
+    );
+  }
+
+  // 1. Login / Account Activation Gate
+  if (!sessionUser) {
+    return (
+      <div className="max-w-md mx-auto mt-8 bg-zinc-900 border border-zinc-800 rounded-2xl p-6 sm:p-8 space-y-6">
+        <div className="text-center space-y-1">
+          <span className="text-xs font-black uppercase tracking-widest text-amber-400">
+            ZAP Racers Portal
+          </span>
+          <h1 className="text-2xl font-black uppercase">
+            {authMode === 'login' ? 'Driver Sign In' : 'Activate Driver Password'}
+          </h1>
+          <p className="text-xs text-zinc-400">
+            Use the exact email address from your race registration to view your private telemetry & head-to-head stats.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs font-bold">
+          <button
+            type="button"
+            onClick={() => {
+              setAuthMode('login');
+              setAuthError(null);
+            }}
+            className={`py-2 rounded-lg transition ${
+              authMode === 'login' ? 'bg-red-600 text-white' : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAuthMode('activate');
+              setAuthError(null);
+            }}
+            className={`py-2 rounded-lg transition ${
+              authMode === 'activate' ? 'bg-red-600 text-white' : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            First-Time Setup
+          </button>
+        </div>
+
+        {authError && (
+          <div className="p-3 rounded-xl bg-red-950 border border-red-500 text-red-200 text-xs">
+            {authError}
+          </div>
+        )}
+
+        {authMessage && (
+          <div className="p-3 rounded-xl bg-emerald-950 border border-emerald-500 text-emerald-200 text-xs">
+            {authMessage}
+          </div>
+        )}
+
+        <form onSubmit={handleAuthSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs text-zinc-400 mb-1">Registration Email *</label>
+            <input
+              required
+              type="email"
+              placeholder="driver@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs text-zinc-400 mb-1">
+              {authMode === 'login' ? 'Password *' : 'Create Portal Password (min 6 chars) *'}
+            </label>
+            <input
+              required
+              type="password"
+              minLength={6}
+              placeholder="••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm"
+            />
+          </div>
+
+          <button
+            disabled={authLoading}
+            type="submit"
+            className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-50 font-black uppercase tracking-wider transition"
+          >
+            {authLoading
+              ? 'Please wait...'
+              : authMode === 'login'
+              ? 'Enter Driver Portal'
+              : 'Set Password & Enter'}
+          </button>
+        </form>
+
+        <p className="text-center text-xs text-zinc-500">
+          Haven&apos;t registered your car yet?{' '}
+          <Link href="/register" className="text-red-400 underline font-semibold">
+            Complete Entry Form
+          </Link>
+        </p>
+      </div>
+    );
+  }
+
+  if (!driverProfile) {
+    return (
+      <div className="max-w-md mx-auto mt-12 bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center space-y-4">
+        <h2 className="text-xl font-black uppercase">No Driver Profile Linked</h2>
+        <p className="text-xs text-zinc-400">
+          Signed in as <strong>{sessionUser.email}</strong>, but no race entry matches this email yet.
+        </p>
+        <div className="flex justify-center gap-3">
+          <Link href="/register" className="px-4 py-2 rounded-lg bg-red-600 text-xs font-black uppercase">
+            Register Car
+          </Link>
+          <button onClick={handleSignOut} className="px-4 py-2 rounded-lg bg-zinc-800 text-xs font-bold">
+            Sign Out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Personal Career Stats (Strictly for logged-in driver)
+  const validMyRuns = myRuns.filter((r) => r.is_valid);
+  const personalBestMs =
+    validMyRuns.length > 0 ? Math.min(...validMyRuns.map((r) => r.final_time_ms)) : null;
+  const topSpeedKmh =
+    validMyRuns.some((r) => r.trap_speed_kmh)
+      ? Math.max(...validMyRuns.map((r) => Number(r.trap_speed_kmh || 0)))
+      : null;
+  const bestReactionMs =
+    validMyRuns.length > 0 ? Math.min(...validMyRuns.map((r) => r.reaction_time_ms || 9999)) : null;
+
+  // Events where THIS driver has competed
+  const myEventMap = new Map<string, string>();
+  myRuns.forEach((r) => {
+    if (!myEventMap.has(r.event_date)) {
+      myEventMap.set(r.event_date, r.event_name || 'ZAP Race Event');
+    }
+  });
+  const myEvents = Array.from(myEventMap.entries());
+
+  // Event-specific runs for THIS driver
+  const myRunsAtSelectedEvent = myRuns.filter((r) => r.event_date === selectedEventDate);
+  const myValidAtEvent = myRunsAtSelectedEvent.filter((r) => r.is_valid);
+  const myEventBestMs =
+    myValidAtEvent.length > 0 ? Math.min(...myValidAtEvent.map((r) => r.final_time_ms)) : null;
+  const myEventTopSpeed =
+    myValidAtEvent.some((r) => r.trap_speed_kmh)
+      ? Math.max(...myValidAtEvent.map((r) => Number(r.trap_speed_kmh || 0)))
+      : null;
+  const myEventBestRt =
+    myValidAtEvent.length > 0
+      ? Math.min(...myValidAtEvent.map((r) => r.reaction_time_ms || 9999))
+      : null;
+
+  // Rivals who raced at the SAME event
+  const rivalMap = new Map<string, any>();
+  eventAllRuns
+    .filter((r) => r.entry_id !== driverProfile.id)
+    .forEach((r) => {
+      if (!rivalMap.has(r.entry_id)) {
+        rivalMap.set(r.entry_id, {
+          entry_id: r.entry_id,
+          permanent_number: r.permanent_number,
+          full_name: r.full_name,
+          avatar_url: r.avatar_url,
+          vehicle: `${r.car_make} ${r.car_model}`,
+          drivetrain: r.drivetrain,
+          class_name: r.class_name,
+          runs: [],
+        });
+      }
+      rivalMap.get(r.entry_id).runs.push(r);
+    });
+  const rivalsAtEvent = Array.from(rivalMap.values());
+  const selectedRival = rivalsAtEvent.find((r) => r.entry_id === rivalEntryId) || null;
+
+  const rivalValidRuns = selectedRival ? selectedRival.runs.filter((r: any) => r.is_valid) : [];
+  const rivalEventBestMs =
+    rivalValidRuns.length > 0 ? Math.min(...rivalValidRuns.map((r: any) => r.final_time_ms)) : null;
+  const rivalEventTopSpeed =
+    rivalValidRuns.some((r: any) => r.trap_speed_kmh)
+      ? Math.max(...rivalValidRuns.map((r: any) => Number(r.trap_speed_kmh || 0)))
+      : null;
+  const rivalEventBestRt =
+    rivalValidRuns.length > 0
+      ? Math.min(...rivalValidRuns.map((r: any) => r.reaction_time_ms || 9999))
+      : null;
+
+  const etDeltaSeconds =
+    myEventBestMs !== null && rivalEventBestMs !== null
+      ? (myEventBestMs - rivalEventBestMs) / 1000
+      : null;
+
+  return (
+    <div className="space-y-8">
+      {/* Driver Profile Header */}
+      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <DriverAvatar
+            src={driverProfile.avatar_url}
+            name={driverProfile.full_name}
+            className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 border-red-600"
+            textSize="text-2xl sm:text-3xl"
+          />
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-red-600 text-white text-xs font-black">
+                #{driverProfile.permanent_number}
+              </span>
+              <span className="text-xs font-bold uppercase text-amber-400">Private Driver Portal</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black mt-1">{driverProfile.full_name}</h1>
+            <p className="text-xs sm:text-sm text-zinc-400">
+              {driverProfile.car_year} {driverProfile.car_make} {driverProfile.car_model} •{' '}
+              <strong className="text-zinc-200">{driverProfile.drivetrain}</strong> •{' '}
+              <span className="text-red-400 font-semibold">{driverProfile.racing_classes?.name}</span>
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={handleSignOut}
+          className="px-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-xs font-bold text-zinc-300"
+        >
+          Sign Out
+        </button>
+      </div>
+
+      {/* Personal Career Progress KPIs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+          <p className="text-[11px] font-bold uppercase text-zinc-400">Personal Best ET</p>
+          <p className="text-2xl sm:text-3xl font-mono font-black text-emerald-400 mt-1">
+            {personalBestMs ? `${(personalBestMs / 1000).toFixed(3)}s` : '—'}
+          </p>
+        </div>
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+          <p className="text-[11px] font-bold uppercase text-zinc-400">Top Trap Speed</p>
+          <p className="text-2xl sm:text-3xl font-mono font-black text-white mt-1">
+            {topSpeedKmh ? `${topSpeedKmh} km/h` : '—'}
+          </p>
+        </div>
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+          <p className="text-[11px] font-bold uppercase text-zinc-400">Best Reaction Time</p>
+          <p className="text-2xl sm:text-3xl font-mono font-black text-amber-400 mt-1">
+            {bestReactionMs !== null && bestReactionMs < 9999
+              ? `${(bestReactionMs / 1000).toFixed(3)}s`
+              : '—'}
+          </p>
+        </div>
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+          <p className="text-[11px] font-bold uppercase text-zinc-400">Events / Total Runs</p>
+          <p className="text-2xl sm:text-3xl font-mono font-black text-red-400 mt-1">
+            {myEvents.length} / {myRuns.length}
+          </p>
+        </div>
+      </div>
+
+      {/* Event Filter & Head-to-Head Comparison */}
+      {myEvents.length === 0 ? (
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-10 text-center text-zinc-400 text-sm">
+          You have no recorded track runs yet. Once you complete a pass, your event history and head-to-head comparisons will appear here.
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {/* Event Selector (Only Events This Driver Raced In) */}
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-black uppercase">Event Results & Head-to-Head Analysis</h2>
+              <p className="text-xs text-zinc-400">
+                Showing only events where #{driverProfile.permanent_number} {driverProfile.full_name} competed
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-bold uppercase text-zinc-400">Select Your Event:</label>
+              <select
+                value={selectedEventDate}
+                onChange={(e) => setSelectedEventDate(e.target.value)}
+                className="bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-mono font-bold"
+              >
+                {myEvents.map(([date, name]) => (
+                  <option key={date} value={date}>
+                    {date} — {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Head-to-Head Comparison Card */}
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-4">
+              <div>
+                <span className="text-xs font-black uppercase tracking-wider text-red-500">
+                  Head-to-Head Event Comparison
+                </span>
+                <h3 className="text-xl font-black uppercase mt-0.5">
+                  Compare Against Another Driver at {selectedEventDate}
+                </h3>
+              </div>
+
+              {rivalsAtEvent.length > 0 ? (
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-bold uppercase text-zinc-400">Compare vs:</label>
+                  <select
+                    value={rivalEntryId}
+                    onChange={(e) => setRivalEntryId(e.target.value)}
+                    className="bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold"
+                  >
+                    {rivalsAtEvent.map((rival: any) => (
+                      <option key={rival.entry_id} value={rival.entry_id}>
+                        #{rival.permanent_number} {rival.full_name} ({rival.vehicle} • {rival.class_name})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <span className="text-xs text-zinc-500">
+                  No other drivers recorded runs at this event yet.
+                </span>
+              )}
+            </div>
+
+            {selectedRival ? (
+              <div className="space-y-6">
+                {/* Tale of the Tape Header */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                  {/* You */}
+                  <div className="bg-zinc-950 border border-red-600/60 rounded-2xl p-4 flex items-center gap-3">
+                    <DriverAvatar
+                      src={driverProfile.avatar_url}
+                      name={driverProfile.full_name}
+                      className="w-14 h-14 rounded-full"
+                    />
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-black uppercase text-red-400">
+                        YOU • #{driverProfile.permanent_number}
+                      </span>
+                      <p className="font-bold truncate">{driverProfile.full_name}</p>
+                      <p className="text-xs text-zinc-400 truncate">
+                        {driverProfile.car_make} {driverProfile.car_model} ({driverProfile.drivetrain})
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Differential Badge */}
+                  <div className="text-center bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
+                    <p className="text-[11px] font-bold uppercase text-zinc-400">Best ET Differential</p>
+                    {etDeltaSeconds !== null ? (
+                      <>
+                        <p
+                          className={`text-2xl font-mono font-black mt-1 ${
+                            etDeltaSeconds < 0
+                              ? 'text-emerald-400'
+                              : etDeltaSeconds > 0
+                              ? 'text-red-400'
+                              : 'text-amber-400'
+                          }`}
+                        >
+                          {etDeltaSeconds === 0
+                            ? 'DEAD EVEN (0.000s)'
+                            : `${etDeltaSeconds > 0 ? '+' : ''}${etDeltaSeconds.toFixed(3)}s`}
+                        </p>
+                        <p className="text-[11px] font-semibold text-zinc-400 mt-0.5">
+                          {etDeltaSeconds < 0
+                            ? `You were ${Math.abs(etDeltaSeconds).toFixed(3)}s FASTER`
+                            : etDeltaSeconds > 0
+                            ? `Rival was ${etDeltaSeconds.toFixed(3)}s faster`
+                            : 'Identical best time'}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-sm text-zinc-500 mt-1">Need valid runs from both drivers</p>
+                    )}
+                  </div>
+
+                  {/* Rival */}
+                  <div className="bg-zinc-950 border border-zinc-700 rounded-2xl p-4 flex items-center gap-3">
+                    <DriverAvatar
+                      src={selectedRival.avatar_url}
+                      name={selectedRival.full_name}
+                      className="w-14 h-14 rounded-full"
+                    />
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-black uppercase text-amber-400">
+                        RIVAL • #{selectedRival.permanent_number}
+                      </span>
+                      <p className="font-bold truncate">{selectedRival.full_name}</p>
+                      <p className="text-xs text-zinc-400 truncate">
+                        {selectedRival.vehicle} ({selectedRival.drivetrain})
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Metric-by-Metric Breakdown */}
+                <div className="bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead className="bg-zinc-900 text-zinc-400 uppercase text-xs">
+                      <tr>
+                        <th className="py-3 px-4 text-left">Metric</th>
+                        <th className="py-3 px-4 text-right text-red-400">
+                          #{driverProfile.permanent_number} (You)
+                        </th>
+                        <th className="py-3 px-4 text-right text-amber-400">
+                          #{selectedRival.permanent_number} (Rival)
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800 font-mono">
+                      <tr>
+                        <td className="py-3 px-4 font-sans font-semibold text-zinc-300">Best Elapsed Time</td>
+                        <td className="py-3 px-4 text-right font-bold text-emerald-400">
+                          {myEventBestMs ? `${(myEventBestMs / 1000).toFixed(3)}s` : '—'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-bold">
+                          {rivalEventBestMs ? `${(rivalEventBestMs / 1000).toFixed(3)}s` : '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-3 px-4 font-sans font-semibold text-zinc-300">Top Trap Speed</td>
+                        <td className="py-3 px-4 text-right font-bold">
+                          {myEventTopSpeed ? `${myEventTopSpeed} km/h` : '—'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-bold">
+                          {rivalEventTopSpeed ? `${rivalEventTopSpeed} km/h` : '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-3 px-4 font-sans font-semibold text-zinc-300">Best Reaction Time</td>
+                        <td className="py-3 px-4 text-right">
+                          {myEventBestRt !== null && myEventBestRt < 9999
+                            ? `${(myEventBestRt / 1000).toFixed(3)}s`
+                            : '—'}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          {rivalEventBestRt !== null && rivalEventBestRt < 9999
+                            ? `${(rivalEventBestRt / 1000).toFixed(3)}s`
+                            : '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-3 px-4 font-sans font-semibold text-zinc-300">Valid Passes</td>
+                        <td className="py-3 px-4 text-right">{myValidAtEvent.length}</td>
+                        <td className="py-3 px-4 text-right">{rivalValidRuns.length}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Your Personal Run Log for Selected Event */}
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
+              <h3 className="text-base font-black uppercase">
+                Your Run Progression — {selectedEventDate}
+              </h3>
+              <span className="text-xs text-zinc-400">
+                {myRunsAtSelectedEvent.length} pass(es) recorded
+              </span>
+            </div>
+            <table className="w-full text-left text-sm">
+              <thead className="bg-zinc-950 text-zinc-400 uppercase text-xs">
+                <tr>
+                  <th className="py-3 px-4">Pass #</th>
+                  <th className="py-3 px-4">Reaction</th>
+                  <th className="py-3 px-4">Trap Speed</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Final Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800">
+                {[...myRunsAtSelectedEvent].reverse().map((run, idx) => (
+                  <tr key={run.id}>
+                    <td className="py-3 px-4 font-bold">Pass {idx + 1}</td>
+                    <td className="py-3 px-4 font-mono text-zinc-400">
+                      {(run.reaction_time_ms / 1000).toFixed(3)}s
+                    </td>
+                    <td className="py-3 px-4 font-mono text-zinc-300">
+                      {run.trap_speed_kmh ? `${run.trap_speed_kmh} km/h` : '—'}
+                    </td>
+                    <td className="py-3 px-4">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[11px] font-black uppercase ${
+                          run.is_valid
+                            ? 'bg-emerald-500/20 text-emerald-400'
+                            : 'bg-red-500/20 text-red-400'
+                        }`}
+                      >
+                        {run.status_note || (run.is_valid ? 'OK' : 'INVALID')}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono font-bold text-emerald-400">
+                      {(run.final_time_ms / 1000).toFixed(3)}s
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -4,7 +4,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'ZAP Timing Systems | Motor Racing Timing & Live Results',
-  description: 'Unified driver registration, staging display, and live class podiums',
+  description: 'Unified driver registration, staging display, driver portal, and live class podiums',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -19,8 +19,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             >
               ZAP <span className="text-white">TIMING SYSTEMS</span>
             </Link>
-            <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-3 sm:gap-6 text-xs sm:text-sm font-bold whitespace-nowrap overflow-x-auto">
+            <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-3 sm:gap-5 text-xs sm:text-sm font-bold whitespace-nowrap overflow-x-auto">
               <Link href="/register" className="hover:text-red-400 transition">Entry Form</Link>
+              <Link href="/driver" className="text-amber-400 hover:text-amber-300 transition">Driver Portal</Link>
               <Link href="/staging" className="hover:text-red-400 transition">Staging</Link>
               <Link href="/control" className="hover:text-red-400 transition">Race Control</Link>
               <Link href="/live" className="text-red-400 hover:text-red-300 transition">Live Results</Link>
