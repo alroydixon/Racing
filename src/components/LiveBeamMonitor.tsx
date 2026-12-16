@@ -169,6 +169,30 @@ export function LiveBeamMonitor({ allowControl = false }: { allowControl?: boole
           </button>
           <button
             type="button"
+            onClick={() =>
+              triggerBeam({
+                lane_2_pre_stage: !beam.lane_2_pre_stage,
+                last_beam_event: !beam.lane_2_pre_stage ? 'Lane 2 Pre-Stage Beam Broken' : 'Lane 2 Pre-Stage Clear',
+              })
+            }
+            className="px-2.5 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-xs font-bold"
+          >
+            Toggle L2 Pre-Stage
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              triggerBeam({
+                lane_2_stage: !beam.lane_2_stage,
+                last_beam_event: !beam.lane_2_stage ? 'Lane 2 Staged' : 'Lane 2 Stage Clear',
+              })
+            }
+            className="px-2.5 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-xs font-bold"
+          >
+            Toggle L2 Stage
+          </button>
+          <button
+            type="button"
             onClick={() => triggerBeam({ tree_state: 'GREEN', last_beam_event: 'GREEN LIGHT — RUN STARTED' })}
             className="px-2.5 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-xs font-bold"
           >
@@ -179,7 +203,14 @@ export function LiveBeamMonitor({ allowControl = false }: { allowControl?: boole
             onClick={() => triggerBeam({ tree_state: 'RED_LANE_1', last_beam_event: 'FOUL — LANE 1 RED LIGHT' })}
             className="px-2.5 py-1.5 rounded bg-red-700 hover:bg-red-600 text-xs font-bold"
           >
-            Trigger Red Light
+            L1 Red Light
+          </button>
+          <button
+            type="button"
+            onClick={() => triggerBeam({ tree_state: 'RED_LANE_2', last_beam_event: 'FOUL — LANE 2 RED LIGHT' })}
+            className="px-2.5 py-1.5 rounded bg-red-700 hover:bg-red-600 text-xs font-bold"
+          >
+            L2 Red Light
           </button>
           <button
             type="button"
