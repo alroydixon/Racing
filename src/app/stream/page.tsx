@@ -18,13 +18,12 @@ export default function LiveStreamPage() {
 
   const [trackFrameDataUrl, setTrackFrameDataUrl] = useState<string | null>(null);
   const [driverFrameDataUrl, setDriverFrameDataUrl] = useState<string | null>(null);
-  const [activeCamSource, setActiveCamSource] = useState<"AUTO" | "TRACK" | "DRIVER">("AUTO");
+  const [activeCamSource, setActiveCamSource] = useState<'AUTO' | 'TRACK' | 'DRIVER'>('AUTO');
+
   const [streamStatus, setStreamStatus] = useState<'OFFLINE' | 'LIVE'>('OFFLINE');
   const [viewerCount, setViewerCount] = useState<number>(1);
   const [stagedCars, setStagedCars] = useState<any[]>([]);
   const [latestRun, setLatestRun] = useState<any>(null);
-
-  // Live Dragy-Style In-Car Telemetry State (broadcasted from driver's phone)
   const [liveDragy, setLiveDragy] = useState<any>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -71,11 +70,6 @@ export default function LiveStreamPage() {
           lastFrameTimeRef.current = Date.now();
         }
       })
-      .on('broadcast', { event: 'dragy-telemetry' }, ({ payload }) => {
-        if (payload) {
-          setLiveDragy({ ...payload, updatedAt: Date.now() });
-        }
-      })
       .on('broadcast', { event: 'driver-cam-frame' }, ({ payload }) => {
         if (payload?.image) {
           setDriverFrameDataUrl(payload.image);
@@ -85,6 +79,11 @@ export default function LiveStreamPage() {
       })
       .on('broadcast', { event: 'driver-cam-ended' }, () => {
         setDriverFrameDataUrl(null);
+      })
+      .on('broadcast', { event: 'dragy-telemetry' }, ({ payload }) => {
+        if (payload) {
+          setLiveDragy({ ...payload, updatedAt: Date.now() });
+        }
       })
       .on('broadcast', { event: 'stream-ended' }, () => {
         setStreamStatus('OFFLINE');
@@ -204,6 +203,13 @@ export default function LiveStreamPage() {
     }
   };
 
+  const displayedFrame =
+    activeCamSource === 'TRACK'
+      ? trackFrameDataUrl
+      : activeCamSource === 'DRIVER'
+      ? driverFrameDataUrl
+      : driverFrameDataUrl || trackFrameDataUrl;
+
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
@@ -269,29 +275,27 @@ export default function LiveStreamPage() {
         </div>
       )}
 
-      {/* Main Live Stream Player + Dragy-Style Performance HUD Overlay */}
       <div className="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden shadow-2xl">
         <div className="relative w-full aspect-video bg-zinc-950 flex items-center justify-center">
-          {(activeCamSource === "TRACK" ? trackFrameDataUrl : activeCamSource === "DRIVER" ? driverFrameDataUrl : (driverFrameDataUrl || trackFrameDataUrl)) ? (
-            <img src={(activeCamSource === "TRACK" ? trackFrameDataUrl : activeCamSource === "DRIVER" ? driverFrameDataUrl : (driverFrameDataUrl || trackFrameDataUrl))!} alt="ZAP Timing Live Track Feed" className="w-full h-full object-cover" />
+          {displayedFrame ? (
+            <img src={displayedFrame} alt="ZAP Timing Live Track Feed" className="w-full h-full object-cover" />
           ) : (
             <div className="text-center p-8 space-y-2">
               <p className="text-xl sm:text-2xl font-black uppercase text-zinc-600">Track Livestream Standby</p>
-              <p className="text-xs sm:text-sm text-zinc-200 max-w-md mx-auto">
-                Waiting for trackside camera feed. Live Dragy-style performance splits and run telemetry appear automatically.
+              <p className="text-xs sm:text-sm text-zinc-500 max-w-md mx-auto">
+                Waiting for trackside camera or in-car driver feed. Live Dragy-style performance splits appear automatically.
               </p>
             </div>
           )}
 
-          {/* Camera Switcher Pill when both Track Cam and Driver In-Car Cam are active */
           {driverFrameDataUrl && trackFrameDataUrl && (
             <div className="absolute top-3 left-3 flex gap-1 bg-black/50 backdrop-blur-sm p-1 rounded-full border border-white/20 text-[10px] font-black">
-              <button type="button" onClick={() => setActiveCamSource("AUTO")} className={`px-2.5 py-0.5 rounded-full ${activeCamSource === "AUTO" ? "bg-amber-400 text-black" : "text-white"}`}>AUTO</button>
-              <button type="button" onClick={() => setActiveCamSource("DRIVER")} className={`px-2.5 py-0.5 rounded-full ${activeCamSource === "DRIVER" ? "bg-red-600 text-white" : "text-white"}`}>IN-CAR</button>
-              <button type="button" onClick={() => setActiveCamSource("TRACK")} className={`px-2.5 py-0.5 rounded-full ${activeCamSource === "TRACK" ? "bg-emerald-500 text-black" : "text-white"}`}>TRACK</button>
+              <button type="button" onClick={() => setActiveCamSource('AUTO')} className={`px-2.5 py-0.5 rounded-full ${activeCamSource === 'AUTO' ? 'bg-amber-400 text-black' : 'text-white'}`}>AUTO</button>
+              <button type="button" onClick={() => setActiveCamSource('DRIVER')} className={`px-2.5 py-0.5 rounded-full ${activeCamSource === 'DRIVER' ? 'bg-red-600 text-white' : 'text-white'}`}>IN-CAR</button>
+              <button type="button" onClick={() => setActiveCamSource('TRACK')} className={`px-2.5 py-0.5 rounded-full ${activeCamSource === 'TRACK' ? 'bg-emerald-500 text-black' : 'text-white'}`}>TRACK</button>
             </div>
           )}
-          {/* Top-Right Live Badge */}}
+
           <div className="absolute top-3 right-3 flex items-center gap-2">
             {streamStatus === 'LIVE' && (
               <span className="px-3 py-1 rounded-full bg-red-600 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-lg">
@@ -301,7 +305,6 @@ export default function LiveStreamPage() {
             )}
           </div>
 
-          {/* Dragy-Style On-Screen Performance HUD (Bottom-Right Overlay) */}
           {(liveDragy || latestRun) && (
             <div className="absolute bottom-3 right-3 w-56 sm:w-64 bg-black/25 backdrop-blur-[2px] border border-white/25 rounded-2xl p-3.5 shadow-lg space-y-2 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
               <div className="flex items-center justify-between border-b border-white/20 pb-1.5">
@@ -317,7 +320,7 @@ export default function LiveStreamPage() {
                 <>
                   <div className="flex items-baseline justify-between">
                     <span className="text-3xl font-mono font-black text-white">{liveDragy.speedKmh}</span>
-                    <span className="text-xs font-bold text-zinc-400">km/h</span>
+                    <span className="text-xs font-bold text-zinc-200">km/h</span>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono pt-1 border-t border-white/20">
                     <div>
@@ -370,7 +373,6 @@ export default function LiveStreamPage() {
           )}
         </div>
 
-        {/* Lower-Third Live Timing Bar */}
         <div className="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-zinc-800 bg-zinc-950 border-t border-zinc-800">
           <div className="p-4">
             <p className="text-[10px] font-black uppercase tracking-wider text-amber-400">In Staging / On Track</p>
@@ -379,7 +381,7 @@ export default function LiveStreamPage() {
                 {stagedCars.map((c) => `#${c.permanent_number} ${c.full_name} (${c.car_make})`).join('  vs  ')}
               </p>
             ) : (
-              <p className="text-xs text-zinc-200 mt-0.5">Staging lane clear</p>
+              <p className="text-xs text-zinc-500 mt-0.5">Staging lane clear</p>
             )}
           </div>
           <div className="p-4">
@@ -392,7 +394,7 @@ export default function LiveStreamPage() {
                 {latestRun.trap_speed_kmh ? ` @ ${latestRun.trap_speed_kmh} km/h` : ''}
               </p>
             ) : (
-              <p className="text-xs text-zinc-200 mt-0.5">Waiting for first run</p>
+              <p className="text-xs text-zinc-500 mt-0.5">Waiting for first run</p>
             )}
           </div>
         </div>
