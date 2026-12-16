@@ -447,7 +447,7 @@ export default function RaceControlPage() {
       </div>
 
       {/* Official Printable Trophy & Results Sheet (Only rendered when Print / Save Trophy PDF is clicked) */}
-      <div className="hidden print:block space-y-8 text-black">
+      <div id="trophy-print-sheet" className="hidden print:block space-y-8 text-black">
         <div className="border-b-2 border-black pb-4">
           <h1 className="text-3xl font-black uppercase">
             ZAP Timing Systems — Official Trophy & Class Results
