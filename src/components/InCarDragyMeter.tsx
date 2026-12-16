@@ -21,7 +21,9 @@ function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number)
 export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: any; onRunSaved?: () => void }) {
   const [active, setActive] = useState(false);
   const [speedKmh, setSpeedKmh] = useState(0);
+  const [currentG, setCurrentG] = useState(0);
   const [peakG, setPeakG] = useState(0);
+  const [gpsStatus, setGpsStatus] = useState('Standby');
   const [runStatus, setRunStatus] = useState<'READY' | 'LAUNCHED' | 'COMPLETE'>('READY');
   const [splits, setSplits] = useState<{
     t0_60?: number;
@@ -34,9 +36,14 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
 
   const watchIdRef = useRef<number | null>(null);
   const channelRef = useRef<any>(null);
+  const heartbeatRef = useRef<NodeJS.Timeout | null>(null);
+  const motionHandlerRef = useRef<((e: DeviceMotionEvent) => void) | null>(null);
+
   const launchTimeRef = useRef<number | null>(null);
   const launchCoordsRef = useRef<{ lat: number; lon: number } | null>(null);
   const t100ReachedRef = useRef<number | null>(null);
+  const speedRef = useRef<number>(0);
+  const currentGRef = useRef<number>(0);
   const peakGRef = useRef<number>(0);
   const splitsRef = useRef<any>({});
 
@@ -45,131 +52,165 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     ch.subscribe();
     channelRef.current = ch;
     return () => {
-      if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current);
+      stopMeter();
       supabase.removeChannel(ch);
     };
   }, []);
 
-  const broadcastLiveTelemetry = (spd: number, gVal: number, currentSplits: any) => {
+  const broadcastLiveTelemetry = () => {
     if (!channelRef.current || !driverProfile) return;
+    const s = splitsRef.current;
     channelRef.current.send({
       type: 'broadcast',
       event: 'dragy-telemetry',
       payload: {
         carNumber: driverProfile.permanent_number,
         driverName: driverProfile.full_name,
-        speedKmh: Math.round(spd),
-        peakG: gVal.toFixed(2),
-        t0_60: currentSplits.t0_60 ? `${(currentSplits.t0_60 / 1000).toFixed(2)}s` : null,
-        t0_100: currentSplits.t0_100 ? `${(currentSplits.t0_100 / 1000).toFixed(2)}s` : null,
-        t100_200: currentSplits.t100_200 ? `${(currentSplits.t100_200 / 1000).toFixed(2)}s` : null,
-        tQuarter: currentSplits.tQuarter ? `${(currentSplits.tQuarter / 1000).toFixed(3)}s` : null,
+        speedKmh: Math.round(speedRef.current),
+        currentG: currentGRef.current.toFixed(2),
+        peakG: peakGRef.current.toFixed(2),
+        t0_60: s.t0_60 ? `${(s.t0_60 / 1000).toFixed(2)}s` : null,
+        t0_100: s.t0_100 ? `${(s.t0_100 / 1000).toFixed(2)}s` : null,
+        t100_200: s.t100_200 ? `${(s.t100_200 / 1000).toFixed(2)}s` : null,
+        tQuarter: s.tQuarter ? `${(s.tQuarter / 1000).toFixed(3)}s` : null,
       },
     });
   };
 
-  const startMeter = () => {
+  const startMeter = async () => {
     setActive(true);
     setRunStatus('READY');
+    setGpsStatus('Acquiring GPS & Motion...');
     setSplits({});
     splitsRef.current = {};
     launchTimeRef.current = null;
     launchCoordsRef.current = null;
     t100ReachedRef.current = null;
+    speedRef.current = 0;
+    currentGRef.current = 0;
     peakGRef.current = 0;
+    setSpeedKmh(0);
+    setCurrentG(0);
+    setPeakG(0);
 
-    if (typeof window !== 'undefined' && 'DeviceMotionEvent' in window) {
-      window.addEventListener('devicemotion', (e) => {
-        const acc = e.acceleration;
-        if (acc && (acc.x !== null || acc.y !== null)) {
-          const totalMs2 = Math.hypot(acc.x || 0, acc.y || 0);
-          const gForce = totalMs2 / 9.80665;
-          if (gForce > peakGRef.current && gForce < 3.5) {
-            peakGRef.current = gForce;
-            setPeakG(Number(gForce.toFixed(2)));
-          }
+    // Request iOS/Android motion permission if required
+    try {
+      const DME = (window as any).DeviceMotionEvent;
+      if (DME && typeof DME.requestPermission === 'function') {
+        await DME.requestPermission();
+      }
+    } catch {}
+
+    const onMotion = (e: DeviceMotionEvent) => {
+      const acc = e.acceleration || e.accelerationIncludingGravity;
+      if (acc && (acc.x !== null || acc.y !== null)) {
+        const rawMs2 = Math.hypot(acc.x || 0, acc.y || 0);
+        // Subtract baseline gravity if using accelerationIncludingGravity
+        const netMs2 = e.acceleration ? rawMs2 : Math.max(0, rawMs2 - 9.81);
+        const gForce = Math.min(3.5, netMs2 / 9.80665);
+        currentGRef.current = gForce;
+        setCurrentG(Number(gForce.toFixed(2)));
+        if (gForce > peakGRef.current) {
+          peakGRef.current = gForce;
+          setPeakG(Number(gForce.toFixed(2)));
         }
-      });
+      }
+    };
+    motionHandlerRef.current = onMotion;
+    window.addEventListener('devicemotion', onMotion);
+
+    // Broadcast live speed & G-force 5 times per second so Live Stream HUD updates immediately
+    broadcastLiveTelemetry();
+    heartbeatRef.current = setInterval(broadcastLiveTelemetry, 200);
+
+    if ('geolocation' in navigator) {
+      watchIdRef.current = navigator.geolocation.watchPosition(
+        async (pos) => {
+          setGpsStatus(`GPS Locked (±${Math.round(pos.coords.accuracy)}m)`);
+          const spdMs = Math.max(0, pos.coords.speed || 0);
+          const kmh = spdMs * 3.6;
+          speedRef.current = kmh;
+          setSpeedKmh(Math.round(kmh));
+
+          const now = performance.now();
+
+          if (!launchTimeRef.current && kmh >= 3 && kmh < 25) {
+            launchTimeRef.current = now;
+            launchCoordsRef.current = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+            setRunStatus('LAUNCHED');
+          }
+
+          if (launchTimeRef.current && launchCoordsRef.current) {
+            const elapsed = Math.round(now - launchTimeRef.current);
+            const distM = haversineMeters(
+              launchCoordsRef.current.lat,
+              launchCoordsRef.current.lon,
+              pos.coords.latitude,
+              pos.coords.longitude
+            );
+
+            const nextSplits = { ...splitsRef.current };
+            if (kmh >= 60 && !nextSplits.t0_60) nextSplits.t0_60 = elapsed;
+            if (kmh >= 100 && !nextSplits.t0_100) {
+              nextSplits.t0_100 = elapsed;
+              t100ReachedRef.current = now;
+            }
+            if (kmh >= 200 && t100ReachedRef.current && !nextSplits.t100_200) {
+              nextSplits.t100_200 = Math.round(now - t100ReachedRef.current);
+            }
+            if (distM >= 201.17 && !nextSplits.tEighth) {
+              nextSplits.tEighth = elapsed;
+            }
+            if (distM >= 402.34 && !nextSplits.tQuarter) {
+              nextSplits.tQuarter = elapsed;
+              nextSplits.trapSpeed = Number(kmh.toFixed(1));
+              setRunStatus('COMPLETE');
+
+              await supabase.from('race_runs').insert([
+                {
+                  entry_id: driverProfile.id,
+                  event_name: 'ZAP In-Car GPS Telemetry',
+                  event_date: computeTodaySast(),
+                  total_time_ms: elapsed,
+                  reaction_time_ms: 0,
+                  penalty_ms: 0,
+                  trap_speed_kmh: nextSplits.trapSpeed,
+                  split_0_60_ms: nextSplits.t0_60 || null,
+                  split_0_100_ms: nextSplits.t0_100 || null,
+                  split_100_200_ms: nextSplits.t100_200 || null,
+                  split_eighth_ms: nextSplits.tEighth || null,
+                  peak_g_force: Number(peakGRef.current.toFixed(2)),
+                  status_note: 'OK',
+                  is_valid: true,
+                },
+              ]);
+              if (onRunSaved) onRunSaved();
+            }
+
+            splitsRef.current = nextSplits;
+            setSplits(nextSplits);
+          }
+        },
+        (err) => {
+          setGpsStatus(`GPS Note: ${err.message}`);
+        },
+        { enableHighAccuracy: true, maximumAge: 0 }
+      );
     }
-
-    watchIdRef.current = navigator.geolocation.watchPosition(
-      async (pos) => {
-        const spdMs = Math.max(0, pos.coords.speed || 0);
-        const kmh = spdMs * 3.6;
-        setSpeedKmh(Math.round(kmh));
-
-        const now = performance.now();
-
-        // Detect launch when speed exceeds 3 km/h from standstill
-        if (!launchTimeRef.current && kmh >= 3 && kmh < 25) {
-          launchTimeRef.current = now;
-          launchCoordsRef.current = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-          setRunStatus('LAUNCHED');
-        }
-
-        if (launchTimeRef.current && launchCoordsRef.current) {
-          const elapsed = Math.round(now - launchTimeRef.current);
-          const distM = haversineMeters(
-            launchCoordsRef.current.lat,
-            launchCoordsRef.current.lon,
-            pos.coords.latitude,
-            pos.coords.longitude
-          );
-
-          const nextSplits = { ...splitsRef.current };
-          if (kmh >= 60 && !nextSplits.t0_60) nextSplits.t0_60 = elapsed;
-          if (kmh >= 100 && !nextSplits.t0_100) {
-            nextSplits.t0_100 = elapsed;
-            t100ReachedRef.current = now;
-          }
-          if (kmh >= 200 && t100ReachedRef.current && !nextSplits.t100_200) {
-            nextSplits.t100_200 = Math.round(now - t100ReachedRef.current);
-          }
-          if (distM >= 201.17 && !nextSplits.tEighth) {
-            nextSplits.tEighth = elapsed;
-          }
-          if (distM >= 402.34 && !nextSplits.tQuarter) {
-            nextSplits.tQuarter = elapsed;
-            nextSplits.trapSpeed = Number(kmh.toFixed(1));
-            setRunStatus('COMPLETE');
-
-            // Save completed GPS run with Dragy splits to Supabase
-            await supabase.from('race_runs').insert([
-              {
-                entry_id: driverProfile.id,
-                event_name: 'ZAP In-Car GPS Telemetry',
-                event_date: computeTodaySast(),
-                total_time_ms: elapsed,
-                reaction_time_ms: 0,
-                penalty_ms: 0,
-                trap_speed_kmh: nextSplits.trapSpeed,
-                split_0_60_ms: nextSplits.t0_60 || null,
-                split_0_100_ms: nextSplits.t0_100 || null,
-                split_100_200_ms: nextSplits.t100_200 || null,
-                split_eighth_ms: nextSplits.tEighth || null,
-                peak_g_force: Number(peakGRef.current.toFixed(2)),
-                status_note: 'OK',
-                is_valid: true,
-              },
-            ]);
-            if (onRunSaved) onRunSaved();
-          }
-
-          splitsRef.current = nextSplits;
-          setSplits(nextSplits);
-        }
-
-        broadcastLiveTelemetry(kmh, peakGRef.current, splitsRef.current);
-      },
-      () => {},
-      { enableHighAccuracy: true, maximumAge: 0 }
-    );
   };
 
   const stopMeter = () => {
     if (watchIdRef.current !== null) {
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
+    }
+    if (heartbeatRef.current) {
+      clearInterval(heartbeatRef.current);
+      heartbeatRef.current = null;
+    }
+    if (motionHandlerRef.current) {
+      window.removeEventListener('devicemotion', motionHandlerRef.current);
+      motionHandlerRef.current = null;
     }
     setActive(false);
   };
@@ -208,12 +249,15 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
             <div>
               <span className="text-4xl font-mono font-black text-white">{speedKmh}</span>
               <span className="text-xs font-bold text-zinc-400 ml-1.5">km/h</span>
+              <p className="text-[11px] text-zinc-500 mt-0.5">{gpsStatus}</p>
             </div>
             <div className="text-right">
               <span className="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-400 text-xs font-black uppercase">
                 {runStatus}
               </span>
-              <p className="text-xs font-mono text-amber-400 mt-1">Peak: {peakG.toFixed(2)} G</p>
+              <p className="text-xs font-mono text-amber-400 mt-1">
+                Live: {currentG.toFixed(2)} G • Peak: {peakG.toFixed(2)} G
+              </p>
             </div>
           </div>
 
