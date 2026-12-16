@@ -8,7 +8,7 @@ import { LiveBeamMonitor } from '@/components/LiveBeamMonitor';
 
 const MARSHAL_PIN = '2026';
 
-function todayStr {
+function computeTodaySast() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date());
 }
 
@@ -38,7 +38,7 @@ export default function RaceControlPage() {
   const [lastBroadcastMsg, setLastBroadcastMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    const today = todayStr;
+    const today = computeTodaySast();
     setTodayStr(today);
     setSelectedDate(today);
     if (sessionStorage.getItem('apex_marshal_unlocked') === 'true') {
@@ -58,7 +58,7 @@ export default function RaceControlPage() {
     }
   };
 
-  const fetchAll = async (targetDate: string) => {
+  const fetchAll = async (targetDate: string, currentToday: string) => {
     if (!targetDate) return;
     setLoadingEntries(true);
     setLoadError(null);
@@ -96,7 +96,7 @@ export default function RaceControlPage() {
 
     if (allDatesData) {
       const uniqueDates = Array.from(
-        new Set([todayStr, targetDate, ...allDatesData.map((r: any) => r.event_date)])
+        new Set([currentToday, targetDate, ...allDatesData.map((r: any) => r.event_date)])
       ).filter(Boolean);
       setAvailableDates(uniqueDates);
     }
@@ -104,7 +104,6 @@ export default function RaceControlPage() {
     if (dateRunsData) {
       setRecentRuns(dateRunsData);
 
-      // Build fastest valid run per driver for the selected date
       const bestByDriver = new Map<string, any>();
       dateRunsData
         .filter((r: any) => r.is_valid && r.race_entries)
@@ -140,13 +139,13 @@ export default function RaceControlPage() {
 
   useEffect(() => {
     if (unlocked && selectedDate) {
-      fetchAll(selectedDate);
+      fetchAll(selectedDate, todayStr);
     }
-  }, [unlocked, selectedDate]);
+  }, [unlocked, selectedDate, todayStr]);
 
   const updateTrackStatus = async (id: string, status: string) => {
     await supabase.from('race_entries').update({ track_status: status }).eq('id', id);
-    fetchAll(selectedDate);
+    fetchAll(selectedDate, todayStr);
   };
 
   const logRunTime = async (e: React.FormEvent) => {
@@ -283,7 +282,6 @@ export default function RaceControlPage() {
   return (
     <>
       <div className="no-print space-y-6">
-        {/* Event Name, Date Filter & Official Exports Bar */}
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -319,7 +317,6 @@ export default function RaceControlPage() {
             </div>
           </div>
 
-          {/* Event Title & Date Picker Row */}
           <div className="grid sm:grid-cols-3 gap-3 pt-3 border-t border-zinc-800">
             <div>
               <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">
@@ -501,7 +498,7 @@ export default function RaceControlPage() {
             <div className="flex items-center justify-between">
               <h2 className="text-xl font-black uppercase">Driver Dispatch & Staging Control</h2>
               <button
-                onClick={() => fetchAll(selectedDate)}
+                onClick={() => fetchAll(selectedDate, todayStr)}
                 className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold"
               >
                 {loadingEntries ? 'Loading...' : 'Refresh List'}
