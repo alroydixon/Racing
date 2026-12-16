@@ -306,7 +306,7 @@ export default function LiveStreamPage() {
           </div>
 
           {(liveDragy || latestRun) && (
-            <div className="absolute bottom-3 right-3 w-56 sm:w-64 bg-black/25 backdrop-blur-[2px] border border-white/25 rounded-2xl p-3.5 shadow-lg space-y-2 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
+            <div className="absolute bottom-3 right-3 w-56 sm:w-64 bg-zinc-950/55 backdrop-blur-md border border-white/25 rounded-2xl p-3.5 shadow-lg space-y-2 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
               <div className="flex items-center justify-between border-b border-white/20 pb-1.5">
                 <span className="text-[10px] font-black uppercase tracking-widest text-red-400">
                   {liveDragy ? `LIVE GPS • #${liveDragy.carNumber}` : `LAST PASS • #${latestRun?.race_entries?.permanent_number}`}
@@ -320,7 +320,7 @@ export default function LiveStreamPage() {
                 <>
                   <div className="flex items-baseline justify-between">
                     <span className="text-3xl font-mono font-black text-white">{liveDragy.speedKmh}</span>
-                    <span className="text-xs font-bold text-zinc-200">km/h</span>
+                    <span className="text-xs font-bold text-zinc-200">km/h • {liveDragy.distanceM || 0}m</span>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono pt-1 border-t border-white/20">
                     <div>

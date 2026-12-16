@@ -20,9 +20,11 @@ function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number)
 
 export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: any; onRunSaved?: () => void }) {
   const [active, setActive] = useState(false);
+  const [simulating, setSimulating] = useState(false);
   const [cameraLens, setCameraLens] = useState<'environment' | 'user'>('environment');
   const [cameraOn, setCameraOn] = useState(false);
   const [speedKmh, setSpeedKmh] = useState(0);
+  const [distanceM, setDistanceM] = useState(0);
   const [currentG, setCurrentG] = useState(0);
   const [peakG, setPeakG] = useState(0);
   const [gpsStatus, setGpsStatus] = useState('Standby');
@@ -42,12 +44,16 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
   const channelRef = useRef<any>(null);
   const heartbeatRef = useRef<NodeJS.Timeout | null>(null);
   const camTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const simTimerRef = useRef<NodeJS.Timeout | null>(null);
   const motionHandlerRef = useRef<((e: DeviceMotionEvent) => void) | null>(null);
 
   const launchTimeRef = useRef<number | null>(null);
   const launchCoordsRef = useRef<{ lat: number; lon: number } | null>(null);
+  const prevFixRef = useRef<{ lat: number; lon: number; time: number } | null>(null);
   const t100ReachedRef = useRef<number | null>(null);
+
   const speedRef = useRef<number>(0);
+  const distanceRef = useRef<number>(0);
   const currentGRef = useRef<number>(0);
   const peakGRef = useRef<number>(0);
   const splitsRef = useRef<any>({});
@@ -72,31 +78,40 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
         carNumber: driverProfile.permanent_number,
         driverName: driverProfile.full_name,
         speedKmh: Math.round(speedRef.current),
+        distanceM: Math.round(distanceRef.current),
         currentG: currentGRef.current.toFixed(2),
         peakG: peakGRef.current.toFixed(2),
         t0_60: s.t0_60 ? `${(s.t0_60 / 1000).toFixed(2)}s` : null,
         t0_100: s.t0_100 ? `${(s.t0_100 / 1000).toFixed(2)}s` : null,
         t100_200: s.t100_200 ? `${(s.t100_200 / 1000).toFixed(2)}s` : null,
+        tEighth: s.tEighth ? `${(s.tEighth / 1000).toFixed(3)}s` : null,
         tQuarter: s.tQuarter ? `${(s.tQuarter / 1000).toFixed(3)}s` : null,
       },
     });
   };
 
-  const startMeter = async () => {
-    setActive(true);
+  const resetRunCounters = () => {
     setRunStatus('READY');
-    setGpsStatus('Acquiring GPS, Motion & In-Car Cam...');
     setSplits({});
     splitsRef.current = {};
     launchTimeRef.current = null;
     launchCoordsRef.current = null;
+    prevFixRef.current = null;
     t100ReachedRef.current = null;
     speedRef.current = 0;
+    distanceRef.current = 0;
     currentGRef.current = 0;
     peakGRef.current = 0;
     setSpeedKmh(0);
+    setDistanceM(0);
     setCurrentG(0);
     setPeakG(0);
+  };
+
+  const startMeter = async () => {
+    setActive(true);
+    resetRunCounters();
+    setGpsStatus('Acquiring GPS, Motion & In-Car Cam...');
 
     try {
       const DME = (window as any).DeviceMotionEvent;
@@ -105,16 +120,10 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
       }
     } catch {}
 
-    // 1. Start In-Car Camera Stream to Live Stream tab
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: {
-          facingMode: { ideal: cameraLens },
-          width: { ideal: 640 },
-          height: { ideal: 360 },
-          frameRate: { ideal: 24 },
-        },
+        video: { facingMode: { ideal: cameraLens }, width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } },
       });
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -144,13 +153,9 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
           channelRef.current.send({
             type: 'broadcast',
             event: 'driver-cam-frame',
-            payload: {
-              image: jpegDataUrl,
-              carNumber: driverProfile.permanent_number,
-              driverName: driverProfile.full_name,
-            },
+            payload: { image: jpegDataUrl, carNumber: driverProfile.permanent_number, driverName: driverProfile.full_name },
           });
-        }, 100); // 10 FPS in-car live feed
+        }, 100);
       }
     } catch {
       setCameraOn(false);
@@ -160,7 +165,6 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
       (navigator as any).wakeLock.request('screen').catch(() => {});
     }
 
-    // 2. Listen to Accelerometer G-Force
     const onMotion = (e: DeviceMotionEvent) => {
       const acc = e.acceleration || e.accelerationIncludingGravity;
       if (acc && (acc.x !== null || acc.y !== null)) {
@@ -178,23 +182,36 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     motionHandlerRef.current = onMotion;
     window.addEventListener('devicemotion', onMotion);
 
-    // 3. Broadcast Telemetry 5x/sec
     broadcastLiveTelemetry();
-    heartbeatRef.current = setInterval(broadcastLiveTelemetry, 200);
+    heartbeatRef.current = setInterval(broadcastLiveTelemetry, 150);
 
-    // 4. Listen to GPS Speed & Distance
     if ('geolocation' in navigator) {
       watchIdRef.current = navigator.geolocation.watchPosition(
         async (pos) => {
+          const now = performance.now();
           setGpsStatus(`GPS Locked (±${Math.round(pos.coords.accuracy)}m)`);
-          const spdMs = Math.max(0, pos.coords.speed || 0);
-          const kmh = spdMs * 3.6;
+
+          // Use hardware Doppler speed if available, otherwise compute from GPS coordinate delta
+          let kmh = pos.coords.speed !== null && pos.coords.speed >= 0 ? pos.coords.speed * 3.6 : 0;
+          if (kmh === 0 && prevFixRef.current) {
+            const dtSec = (now - prevFixRef.current.time) / 1000;
+            if (dtSec > 0.2) {
+              const stepM = haversineMeters(
+                prevFixRef.current.lat,
+                prevFixRef.current.lon,
+                pos.coords.latitude,
+                pos.coords.longitude
+              );
+              // Filter out stationary GPS jitter (< 1.5m)
+              if (stepM > 1.5) kmh = (stepM / dtSec) * 3.6;
+            }
+          }
+          prevFixRef.current = { lat: pos.coords.latitude, lon: pos.coords.longitude, time: now };
+
           speedRef.current = kmh;
           setSpeedKmh(Math.round(kmh));
 
-          const now = performance.now();
-
-          if (!launchTimeRef.current && kmh >= 3 && kmh < 25) {
+          if (!launchTimeRef.current && kmh >= 3 && kmh < 35) {
             launchTimeRef.current = now;
             launchCoordsRef.current = { lat: pos.coords.latitude, lon: pos.coords.longitude };
             setRunStatus('LAUNCHED');
@@ -208,6 +225,8 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
               pos.coords.latitude,
               pos.coords.longitude
             );
+            distanceRef.current = distM;
+            setDistanceM(Math.round(distM));
 
             const nextSplits = { ...splitsRef.current };
             if (kmh >= 60 && !nextSplits.t0_60) nextSplits.t0_60 = elapsed;
@@ -259,6 +278,60 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     }
   };
 
+  // Bench Test Run: Simulates a live 0 -> 225 km/h 1/4-mile pass so you can verify live HUD updates indoors
+  const runDemoPass = () => {
+    if (simTimerRef.current) clearInterval(simTimerRef.current);
+    resetRunCounters();
+    setSimulating(true);
+    setRunStatus('LAUNCHED');
+    setGpsStatus('Simulated 1/4-Mile Pass Active');
+
+    const tStart = performance.now();
+    let dist = 0;
+
+    simTimerRef.current = setInterval(() => {
+      const elapsedMs = Math.round(performance.now() - tStart);
+      const tSec = elapsedMs / 1000;
+
+      // Realistic ~10.2s 1/4-mile acceleration curve
+      const kmh = Math.min(228, 228 * (1 - Math.exp(-tSec / 4.2)));
+      const gForce = Math.max(0.18, 0.96 * Math.exp(-tSec / 3.8));
+      dist += (kmh / 3.6) * 0.1;
+
+      speedRef.current = kmh;
+      distanceRef.current = dist;
+      currentGRef.current = gForce;
+      if (gForce > peakGRef.current) peakGRef.current = gForce;
+
+      setSpeedKmh(Math.round(kmh));
+      setDistanceM(Math.round(dist));
+      setCurrentG(Number(gForce.toFixed(2)));
+      setPeakG(Number(peakGRef.current.toFixed(2)));
+
+      const nextSplits = { ...splitsRef.current };
+      if (kmh >= 60 && !nextSplits.t0_60) nextSplits.t0_60 = elapsedMs;
+      if (kmh >= 100 && !nextSplits.t0_100) {
+        nextSplits.t0_100 = elapsedMs;
+        t100ReachedRef.current = performance.now();
+      }
+      if (kmh >= 200 && t100ReachedRef.current && !nextSplits.t100_200) {
+        nextSplits.t100_200 = Math.round(performance.now() - t100ReachedRef.current);
+      }
+      if (dist >= 201.17 && !nextSplits.tEighth) nextSplits.tEighth = elapsedMs;
+      if (dist >= 402.34 && !nextSplits.tQuarter) {
+        nextSplits.tQuarter = elapsedMs;
+        nextSplits.trapSpeed = Number(kmh.toFixed(1));
+        setRunStatus('COMPLETE');
+        setSimulating(false);
+        if (simTimerRef.current) clearInterval(simTimerRef.current);
+      }
+
+      splitsRef.current = nextSplits;
+      setSplits(nextSplits);
+      broadcastLiveTelemetry();
+    }, 100);
+  };
+
   const stopMeter = () => {
     if (watchIdRef.current !== null) {
       navigator.geolocation.clearWatch(watchIdRef.current);
@@ -272,6 +345,10 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
       clearInterval(camTimerRef.current);
       camTimerRef.current = null;
     }
+    if (simTimerRef.current) {
+      clearInterval(simTimerRef.current);
+      simTimerRef.current = null;
+    }
     if (videoRef.current?.srcObject) {
       (videoRef.current.srcObject as MediaStream).getTracks().forEach((t) => t.stop());
       videoRef.current.srcObject = null;
@@ -283,6 +360,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     if (channelRef.current) {
       channelRef.current.send({ type: 'broadcast', event: 'driver-cam-ended', payload: {} });
     }
+    setSimulating(false);
     setCameraOn(false);
     setActive(false);
   };
@@ -316,13 +394,23 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
               Arm In-Car GPS & Cam
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={stopMeter}
-              className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-black uppercase tracking-wider"
-            >
-              Stop Meter & Cam
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={simulating}
+                onClick={runDemoPass}
+                className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-zinc-950 text-xs font-black uppercase tracking-wider transition"
+              >
+                {simulating ? 'Running Test...' : 'Test Pass (Indoor)'}
+              </button>
+              <button
+                type="button"
+                onClick={stopMeter}
+                className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-black uppercase tracking-wider"
+              >
+                Stop Meter & Cam
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -343,6 +431,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
                 <div>
                   <span className="text-4xl font-mono font-black text-white">{speedKmh}</span>
                   <span className="text-xs font-bold text-zinc-400 ml-1.5">km/h</span>
+                  <span className="text-xs font-mono text-emerald-400 ml-3">{distanceM}m</span>
                 </div>
                 <span className="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-400 text-xs font-black uppercase">
                   {runStatus}
