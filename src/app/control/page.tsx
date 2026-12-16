@@ -152,204 +152,212 @@ export default function RaceControlPage() {
   }
 
   return (
-    <div className="space-y-6"><LiveBeamMonitor allowControl={true} /><div className="grid lg:grid-cols-3 gap-8">
-      <div className="space-y-6">
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-black uppercase text-red-500">Record Run Time</h2>
-            <button
-              onClick={() => {
-                sessionStorage.removeItem('apex_marshal_unlocked');
-                setUnlocked(false);
-              }}
-              className="text-xs text-zinc-400 hover:text-white underline"
-            >
-              Lock
-            </button>
-          </div>
+    <div className="space-y-6">
+      <LiveBeamMonitor allowControl={true} />
 
-          {lastBroadcastMsg && (
-            <div className="p-3 rounded-xl bg-emerald-950/80 border border-emerald-500/60 text-xs space-y-1">
-              <p className="font-bold text-emerald-400">Broadcasted Live: {lastBroadcastMsg}</p>
-              <Link href="/live" className="inline-block text-white underline font-semibold">
-                View on Live Results & Podiums →
-              </Link>
-            </div>
-          )}
-
-          <form onSubmit={logRunTime} className="space-y-4">
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1">Select Car / Driver</label>
-              <select
-                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm"
-                value={selectedEntryId}
-                onChange={(e) => setSelectedEntryId(e.target.value)}
+      <div className="grid lg:grid-cols-3 gap-8">
+        <div className="space-y-6">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-black uppercase text-red-500">Record Run Time</h2>
+              <button
+                onClick={() => {
+                  sessionStorage.removeItem('apex_marshal_unlocked');
+                  setUnlocked(false);
+                }}
+                className="text-xs text-zinc-400 hover:text-white underline"
               >
-                {entries.length === 0 ? (
-                  <option value="">No registered drivers found</option>
-                ) : (
-                  entries.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      #{entry.permanent_number} — {entry.full_name} ({entry.car_make} {entry.car_model})
-                    </option>
-                  ))
-                )}
-              </select>
+                Lock
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Elapsed Time (s) *</label>
-                <input
-                  required
-                  type="number"
-                  step="0.001"
-                  placeholder="11.482"
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-lg font-mono font-bold text-emerald-400"
-                  value={timeSeconds}
-                  onChange={(e) => setTimeSeconds(e.target.value)}
-                />
+            {lastBroadcastMsg && (
+              <div className="p-3 rounded-xl bg-emerald-950/80 border border-emerald-500/60 text-xs space-y-1">
+                <p className="font-bold text-emerald-400">Broadcasted Live: {lastBroadcastMsg}</p>
+                <Link href="/live" className="inline-block text-white underline font-semibold">
+                  View on Live Results & Podiums →
+                </Link>
               </div>
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Trap Speed (km/h)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="198.5"
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-lg font-mono font-bold"
-                  value={trapSpeed}
-                  onChange={(e) => setTrapSpeed(e.target.value)}
-                />
-              </div>
-            </div>
+            )}
 
-            <div className="grid grid-cols-3 gap-2">
+            <form onSubmit={logRunTime} className="space-y-4">
               <div>
-                <label className="block text-xs text-zinc-400 mb-1">Reaction (s)</label>
-                <input
-                  type="number"
-                  step="0.001"
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-sm font-mono"
-                  value={reactionSeconds}
-                  onChange={(e) => setReactionSeconds(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Penalty (s)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-sm font-mono"
-                  value={penaltySeconds}
-                  onChange={(e) => setPenaltySeconds(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Run Status</label>
+                <label className="block text-xs text-zinc-400 mb-1">Select Car / Driver</label>
                 <select
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-2 text-xs font-bold"
-                  value={statusNote}
-                  onChange={(e) => setStatusNote(e.target.value)}
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm"
+                  value={selectedEntryId}
+                  onChange={(e) => setSelectedEntryId(e.target.value)}
                 >
-                  <option value="OK">VALID (OK)</option>
-                  <option value="RED LIGHT">RED LIGHT</option>
-                  <option value="DNF">DNF</option>
+                  {entries.length === 0 ? (
+                    <option value="">No registered drivers found</option>
+                  ) : (
+                    entries.map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        #{entry.permanent_number} — {entry.full_name} ({entry.car_make} {entry.car_model})
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
-            </div>
 
-            <button
-              disabled={saving || entries.length === 0}
-              type="submit"
-              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 font-black uppercase tracking-wider transition"
-            >
-              {saving ? 'Broadcasting...' : 'Broadcast Official Time'}
-            </button>
-          </form>
-        </div>
-
-        {/* Recent Broadcasted Runs inside Race Control */}
-        {recentRuns.length > 0 && (
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-black uppercase tracking-wider text-zinc-400">
-                Recent Broadcasted Times
-              </h3>
-              <Link href="/live" className="text-xs font-bold text-red-400 hover:underline">
-                Open Live Podiums →
-              </Link>
-            </div>
-            <div className="divide-y divide-zinc-800 text-xs">
-              {recentRuns.map((run) => (
-                <div key={run.id} className="py-2 flex items-center justify-between">
-                  <span>
-                    <strong className="text-red-400">#{run.race_entries?.permanent_number}</strong>{' '}
-                    {run.race_entries?.full_name}
-                  </span>
-                  <span className="font-mono font-bold text-emerald-400">
-                    {(run.final_time_ms / 1000).toFixed(3)}s
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="lg:col-span-2 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-black uppercase">Driver Dispatch & Staging Control</h2>
-          <button
-            onClick={fetchAll}
-            className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold"
-          >
-            {loadingEntries ? 'Loading...' : 'Refresh List'}
-          </button>
-        </div>
-
-        {loadError && (
-          <div className="p-4 rounded-xl bg-red-950 border border-red-500 text-red-200 text-sm">
-            Database error: {loadError}
-          </div>
-        )}
-
-        <div className="space-y-3">
-          {entries.map((driver) => (
-            <div
-              key={driver.id}
-              className="flex flex-wrap items-center justify-between gap-4 bg-zinc-900 border border-zinc-800 rounded-xl p-4"
-            >
-              <div className="flex items-center gap-3">
-                <DriverAvatar src={driver.avatar_url} name={driver.full_name} className="w-11 h-11 rounded-full" textSize="text-sm" />
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <p className="font-bold">
-                    <span className="text-red-500 mr-2">#{driver.permanent_number}</span>
-                    {driver.full_name}
-                  </p>
-                  <p className="text-xs text-zinc-400">
-                    {driver.car_make} {driver.car_model} • {driver.drivetrain} •{' '}
-                    <span className="text-zinc-200 font-semibold">{driver.racing_classes?.name}</span>
-                  </p>
+                  <label className="block text-xs text-zinc-400 mb-1">Elapsed Time (s) *</label>
+                  <input
+                    required
+                    type="number"
+                    step="0.001"
+                    placeholder="11.482"
+                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-lg font-mono font-bold text-emerald-400"
+                    value={timeSeconds}
+                    onChange={(e) => setTimeSeconds(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Trap Speed (km/h)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="198.5"
+                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-lg font-mono font-bold"
+                    value={trapSpeed}
+                    onChange={(e) => setTrapSpeed(e.target.value)}
+                  />
                 </div>
               </div>
 
-              <div className="flex gap-2">
-                {(['paddock', 'staging', 'on_track'] as const).map((status) => (
-                  <button
-                    key={status}
-                    onClick={() => updateTrackStatus(driver.id, status)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase transition ${
-                      driver.track_status === status
-                        ? 'bg-red-600 text-white'
-                        : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'
-                    }`}
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Reaction (s)</label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-sm font-mono"
+                    value={reactionSeconds}
+                    onChange={(e) => setReactionSeconds(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Penalty (s)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-sm font-mono"
+                    value={penaltySeconds}
+                    onChange={(e) => setPenaltySeconds(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Run Status</label>
+                  <select
+                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-2 text-xs font-bold"
+                    value={statusNote}
+                    onChange={(e) => setStatusNote(e.target.value)}
                   >
-                    {status.replace('_', ' ')}
-                  </button>
+                    <option value="OK">VALID (OK)</option>
+                    <option value="RED LIGHT">RED LIGHT</option>
+                    <option value="DNF">DNF</option>
+                  </select>
+                </div>
+              </div>
+
+              <button
+                disabled={saving || entries.length === 0}
+                type="submit"
+                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 font-black uppercase tracking-wider transition"
+              >
+                {saving ? 'Broadcasting...' : 'Broadcast Official Time'}
+              </button>
+            </form>
+          </div>
+
+          {recentRuns.length > 0 && (
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-black uppercase tracking-wider text-zinc-400">
+                  Recent Broadcasted Times
+                </h3>
+                <Link href="/live" className="text-xs font-bold text-red-400 hover:underline">
+                  Open Live Podiums →
+                </Link>
+              </div>
+              <div className="divide-y divide-zinc-800 text-xs">
+                {recentRuns.map((run) => (
+                  <div key={run.id} className="py-2 flex items-center justify-between">
+                    <span>
+                      <strong className="text-red-400">#{run.race_entries?.permanent_number}</strong>{' '}
+                      {run.race_entries?.full_name}
+                    </span>
+                    <span className="font-mono font-bold text-emerald-400">
+                      {(run.final_time_ms / 1000).toFixed(3)}s
+                    </span>
+                  </div>
                 ))}
               </div>
             </div>
-          ))}
+          )}
+        </div>
+
+        <div className="lg:col-span-2 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-black uppercase">Driver Dispatch & Staging Control</h2>
+            <button
+              onClick={fetchAll}
+              className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold"
+            >
+              {loadingEntries ? 'Loading...' : 'Refresh List'}
+            </button>
+          </div>
+
+          {loadError && (
+            <div className="p-4 rounded-xl bg-red-950 border border-red-500 text-red-200 text-sm">
+              Database error: {loadError}
+            </div>
+          )}
+
+          <div className="space-y-3">
+            {entries.map((driver) => (
+              <div
+                key={driver.id}
+                className="flex flex-wrap items-center justify-between gap-4 bg-zinc-900 border border-zinc-800 rounded-xl p-4"
+              >
+                <div className="flex items-center gap-3">
+                  <DriverAvatar
+                    src={driver.avatar_url}
+                    name={driver.full_name}
+                    className="w-11 h-11 rounded-full"
+                    textSize="text-sm"
+                  />
+                  <div>
+                    <p className="font-bold">
+                      <span className="text-red-500 mr-2">#{driver.permanent_number}</span>
+                      {driver.full_name}
+                    </p>
+                    <p className="text-xs text-zinc-400">
+                      {driver.car_make} {driver.car_model} • {driver.drivetrain} •{' '}
+                      <span className="text-zinc-200 font-semibold">{driver.racing_classes?.name}</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  {(['paddock', 'staging', 'on_track'] as const).map((status) => (
+                    <button
+                      key={status}
+                      onClick={() => updateTrackStatus(driver.id, status)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase transition ${
+                        driver.track_status === status
+                          ? 'bg-red-600 text-white'
+                          : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'
+                      }`}
+                    >
+                      {status.replace('_', ' ')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>
