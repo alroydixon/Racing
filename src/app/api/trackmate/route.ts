@@ -16,6 +16,24 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
+
+    // MODE A: Live Beam / Christmas Tree Sensor Interaction
+    if (body.type === 'beam') {
+      const updates: Record<string, any> = { updated_at: new Date().toISOString() };
+      if (body.lane_1_pre_stage !== undefined) updates.lane_1_pre_stage = Boolean(body.lane_1_pre_stage);
+      if (body.lane_1_stage !== undefined) updates.lane_1_stage = Boolean(body.lane_1_stage);
+      if (body.lane_2_pre_stage !== undefined) updates.lane_2_pre_stage = Boolean(body.lane_2_pre_stage);
+      if (body.lane_2_stage !== undefined) updates.lane_2_stage = Boolean(body.lane_2_stage);
+      if (body.tree_state) updates.tree_state = body.tree_state;
+      if (body.event_label) updates.last_beam_event = body.event_label;
+
+      const { error } = await supabase.from('track_beams').update(updates).eq('id', 1);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+      return NextResponse.json({ success: true, beam_updated: updates });
+    }
+
+    // MODE B: Completed Run Result
     const {
       permanent_number,
       elapsed_seconds,
@@ -32,7 +50,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // 1. Find the driver by permanent race number
     const { data: driver, error: driverErr } = await supabase
       .from('race_entries')
       .select('id, full_name, permanent_number')
@@ -46,7 +63,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // 2. Insert the official Trackmate run into race_runs
     const totalMs = Math.round(Number(elapsed_seconds) * 1000);
     const reactionMs = Math.round(Number(reaction_seconds) * 1000);
     const penaltyMs = Math.round(Number(penalty_seconds) * 1000);
@@ -68,11 +84,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: insertErr.message }, { status: 500 });
     }
 
-    // 3. Mark driver as finished so staging screen clears for the next pair
+    await supabase.from('race_entries').update({ track_status: 'finished' }).eq('id', driver.id);
     await supabase
-      .from('race_entries')
-      .update({ track_status: 'finished' })
-      .eq('id', driver.id);
+      .from('track_beams')
+      .update({
+        lane_1_pre_stage: false,
+        lane_1_stage: false,
+        tree_state: 'IDLE',
+        last_beam_event: `FINISH BEAM: #${driver.permanent_number} (${((totalMs + penaltyMs) / 1000).toFixed(3)}s)`,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', 1);
 
     return NextResponse.json({
       success: true,

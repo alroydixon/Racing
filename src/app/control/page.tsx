@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { DriverAvatar } from '@/components/DriverAvatar';
+import { LiveBeamMonitor } from '@/components/LiveBeamMonitor';
 
 const MARSHAL_PIN = '2026';
 
@@ -151,7 +152,7 @@ export default function RaceControlPage() {
   }
 
   return (
-    <div className="grid lg:grid-cols-3 gap-8">
+    <div className="space-y-6"><LiveBeamMonitor allowControl={true} /><div className="grid lg:grid-cols-3 gap-8">
       <div className="space-y-6">
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4">
           <div className="flex items-center justify-between">
