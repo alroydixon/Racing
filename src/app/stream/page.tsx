@@ -265,7 +265,7 @@ export default function LiveStreamPage() {
           ) : (
             <div className="text-center p-8 space-y-2">
               <p className="text-xl sm:text-2xl font-black uppercase text-zinc-600">Track Livestream Standby</p>
-              <p className="text-xs sm:text-sm text-zinc-500 max-w-md mx-auto">
+              <p className="text-xs sm:text-sm text-zinc-200 max-w-md mx-auto">
                 Waiting for trackside camera feed. Live Dragy-style performance splits and run telemetry appear automatically.
               </p>
             </div>
@@ -283,8 +283,8 @@ export default function LiveStreamPage() {
 
           {/* Dragy-Style On-Screen Performance HUD (Bottom-Right Overlay) */}
           {(liveDragy || latestRun) && (
-            <div className="absolute bottom-3 right-3 w-56 sm:w-64 bg-zinc-950/90 backdrop-blur-md border border-zinc-700/80 rounded-2xl p-3.5 shadow-2xl space-y-2">
-              <div className="flex items-center justify-between border-b border-zinc-800 pb-1.5">
+            <div className="absolute bottom-3 right-3 w-56 sm:w-64 bg-black/25 backdrop-blur-[2px] border border-white/25 rounded-2xl p-3.5 shadow-lg space-y-2 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
+              <div className="flex items-center justify-between border-b border-white/20 pb-1.5">
                 <span className="text-[10px] font-black uppercase tracking-widest text-red-400">
                   {liveDragy ? `LIVE GPS • #${liveDragy.carNumber}` : `LAST PASS • #${latestRun?.race_entries?.permanent_number}`}
                 </span>
@@ -299,21 +299,21 @@ export default function LiveStreamPage() {
                     <span className="text-3xl font-mono font-black text-white">{liveDragy.speedKmh}</span>
                     <span className="text-xs font-bold text-zinc-400">km/h</span>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono pt-1 border-t border-zinc-800/80">
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono pt-1 border-t border-white/20">
                     <div>
-                      <span className="text-zinc-500 block text-[9px]">0-60 km/h</span>
+                      <span className="text-zinc-200 block text-[9px]">0-60 km/h</span>
                       <strong className="text-emerald-400">{liveDragy.t0_60 || '—'}</strong>
                     </div>
                     <div>
-                      <span className="text-zinc-500 block text-[9px]">0-100 km/h</span>
+                      <span className="text-zinc-200 block text-[9px]">0-100 km/h</span>
                       <strong className="text-emerald-400">{liveDragy.t0_100 || '—'}</strong>
                     </div>
                     <div>
-                      <span className="text-zinc-500 block text-[9px]">100-200 km/h</span>
+                      <span className="text-zinc-200 block text-[9px]">100-200 km/h</span>
                       <strong className="text-amber-400">{liveDragy.t100_200 || '—'}</strong>
                     </div>
                     <div>
-                      <span className="text-zinc-500 block text-[9px]">1/4 Mile</span>
+                      <span className="text-zinc-200 block text-[9px]">1/4 Mile</span>
                       <strong className="text-white">{liveDragy.tQuarter || '—'}</strong>
                     </div>
                   </div>
@@ -321,25 +321,25 @@ export default function LiveStreamPage() {
               ) : (
                 <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
                   <div>
-                    <span className="text-zinc-500 block text-[9px]">0-100 km/h</span>
+                    <span className="text-zinc-200 block text-[9px]">0-100 km/h</span>
                     <strong className="text-emerald-400">
                       {latestRun?.split_0_100_ms ? `${(latestRun.split_0_100_ms / 1000).toFixed(2)}s` : '—'}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-zinc-500 block text-[9px]">100-200 km/h</span>
+                    <span className="text-zinc-200 block text-[9px]">100-200 km/h</span>
                     <strong className="text-amber-400">
                       {latestRun?.split_100_200_ms ? `${(latestRun.split_100_200_ms / 1000).toFixed(2)}s` : '—'}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-zinc-500 block text-[9px]">1/8 Mile</span>
+                    <span className="text-zinc-200 block text-[9px]">1/8 Mile</span>
                     <strong className="text-white">
                       {latestRun?.split_eighth_ms ? `${(latestRun.split_eighth_ms / 1000).toFixed(3)}s` : '—'}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-zinc-500 block text-[9px]">1/4 Mile ET</span>
+                    <span className="text-zinc-200 block text-[9px]">1/4 Mile ET</span>
                     <strong className="text-emerald-400">
                       {latestRun ? `${(latestRun.final_time_ms / 1000).toFixed(3)}s` : '—'}
                     </strong>
@@ -359,7 +359,7 @@ export default function LiveStreamPage() {
                 {stagedCars.map((c) => `#${c.permanent_number} ${c.full_name} (${c.car_make})`).join('  vs  ')}
               </p>
             ) : (
-              <p className="text-xs text-zinc-500 mt-0.5">Staging lane clear</p>
+              <p className="text-xs text-zinc-200 mt-0.5">Staging lane clear</p>
             )}
           </div>
           <div className="p-4">
@@ -372,7 +372,7 @@ export default function LiveStreamPage() {
                 {latestRun.trap_speed_kmh ? ` @ ${latestRun.trap_speed_kmh} km/h` : ''}
               </p>
             ) : (
-              <p className="text-xs text-zinc-500 mt-0.5">Waiting for first run</p>
+              <p className="text-xs text-zinc-200 mt-0.5">Waiting for first run</p>
             )}
           </div>
         </div>
