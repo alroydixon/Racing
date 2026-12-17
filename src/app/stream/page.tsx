@@ -324,16 +324,18 @@ export default function LiveStreamPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono pt-1 border-t border-white/20">
                     <div>
-                      <span className="text-zinc-200 block text-[9px]">0-60 km/h</span>
-                      <strong className="text-emerald-400">{liveTelemetry.t0_60 || '—'}</strong>
-                    </div>
-                    <div>
                       <span className="text-zinc-200 block text-[9px]">0-100 km/h</span>
                       <strong className="text-emerald-400">{liveTelemetry.t0_100 || '—'}</strong>
+                      {liveTelemetry.t0_60 && <span className="block text-[9px] text-zinc-300">0-60: {liveTelemetry.t0_60}</span>}
                     </div>
                     <div>
                       <span className="text-zinc-200 block text-[9px]">100-200 km/h</span>
                       <strong className="text-amber-400">{liveTelemetry.t100_200 || '—'}</strong>
+                    </div>
+                    <div>
+                      <span className="text-zinc-200 block text-[9px]">1/8 Mile</span>
+                      <strong className="text-white">{liveTelemetry.tEighth || '—'}</strong>
+                      {liveTelemetry.eighthSpeed && <span className="block text-[10px] text-sky-400">@ {liveTelemetry.eighthSpeed}</span>}
                     </div>
                     <div>
                       <span className="text-zinc-200 block text-[9px]">1/4 Mile</span>

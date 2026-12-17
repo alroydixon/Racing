@@ -34,6 +34,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     t0_100?: number;
     t100_200?: number;
     tEighth?: number;
+    eighthSpeed?: number;
     tQuarter?: number;
     trapSpeed?: number;
   }>({});
@@ -85,6 +86,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
         t0_100: s.t0_100 ? `${(s.t0_100 / 1000).toFixed(2)}s` : null,
         t100_200: s.t100_200 ? `${(s.t100_200 / 1000).toFixed(2)}s` : null,
         tEighth: s.tEighth ? `${(s.tEighth / 1000).toFixed(3)}s` : null,
+        eighthSpeed: s.eighthSpeed ? `${s.eighthSpeed} km/h` : null,
         tQuarter: s.tQuarter ? `${(s.tQuarter / 1000).toFixed(3)}s` : null,
         trapSpeed: s.trapSpeed ? `${s.trapSpeed} km/h` : null,
       },
@@ -240,6 +242,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
             }
             if (distM >= 201.17 && !nextSplits.tEighth) {
               nextSplits.tEighth = elapsed;
+              nextSplits.eighthSpeed = Number(kmh.toFixed(1));
             }
             if (distM >= 402.34 && !nextSplits.tQuarter) {
               nextSplits.tQuarter = elapsed;
@@ -318,7 +321,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
       if (kmh >= 200 && t100ReachedRef.current && !nextSplits.t100_200) {
         nextSplits.t100_200 = Math.round(performance.now() - t100ReachedRef.current);
       }
-      if (dist >= 201.17 && !nextSplits.tEighth) nextSplits.tEighth = elapsedMs;
+      if (dist >= 201.17 && !nextSplits.tEighth) { nextSplits.tEighth = elapsedMs; nextSplits.eighthSpeed = Number(kmh.toFixed(1)); }
       if (dist >= 402.34 && !nextSplits.tQuarter) {
         nextSplits.tQuarter = elapsedMs;
         nextSplits.trapSpeed = Number(kmh.toFixed(1));
