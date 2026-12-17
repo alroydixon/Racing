@@ -554,6 +554,7 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
     ctx.drawImage(video, 0, 0, w, h);
 
     const isDual = formatRef.current === 'DUAL';
+    let d1A = 0, d1B = 0, d2A = 0, d2B = 0;
     const halfH = Math.floor(h / 2);
     const stripWidth = 4;
 
@@ -580,8 +581,8 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
         return Math.round(sum / pixels);
       };
 
-      const d1A = calcDelta(dataL1A, baseL1ARef.current);
-      const d1B = calcDelta(dataL1B, baseL1BRef.current);
+      d1A = calcDelta(dataL1A, baseL1ARef.current);
+      d1B = calcDelta(dataL1B, baseL1BRef.current);
       setDeltaL1A(d1A);
       setDeltaL1B(d1B);
 
@@ -593,8 +594,8 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
       let b2A = false;
       let b2B = false;
       if (isDual && dataL2A && dataL2B && baseL2ARef.current && baseL2BRef.current) {
-        const d2A = calcDelta(dataL2A, baseL2ARef.current);
-        const d2B = calcDelta(dataL2B, baseL2BRef.current);
+        d2A = calcDelta(dataL2A, baseL2ARef.current);
+        d2B = calcDelta(dataL2B, baseL2BRef.current);
         setDeltaL2A(d2A);
         setDeltaL2B(d2B);
         b2A = d2A >= sensitivityRef.current;
