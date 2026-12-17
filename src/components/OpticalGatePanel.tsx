@@ -60,6 +60,8 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
   const [lastSnapshots, setLastSnapshots] = useState<{ lane: number; url: string }[]>([]);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const monitorChannelRef = useRef<any>(null);
+  const lastPreviewSentRef = useRef<number>(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   // Baselines for Lane 1 (Top half) and Lane 2 (Bottom half)
@@ -181,7 +183,6 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
     return () => {
       clearTreeTimers();
       supabase.removeChannel(channel);
-      if (monitorChannelRef.current) supabase.removeChannel(monitorChannelRef.current);
       if (monitorChannelRef.current) supabase.removeChannel(monitorChannelRef.current);
       if (wakeLock) wakeLock.release().catch(() => {});
     };
