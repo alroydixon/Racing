@@ -165,10 +165,6 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
     monCh.subscribe();
     monitorChannelRef.current = monCh;
 
-    const monCh = supabase.channel('zap-optical-monitor');
-    monCh.subscribe();
-    monitorChannelRef.current = monCh;
-
     const channel = supabase
       .channel('optical-gates-sync')
       .on(
