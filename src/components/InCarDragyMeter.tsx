@@ -201,7 +201,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
           setGpsStatus(`GPS Locked (±${Math.round(pos.coords.accuracy)}m)`);
           if (!geocodedOnceRef.current) {
             geocodedOnceRef.current = true;
-            const geoApi = "https://bigdatacloud.net" + pos.coords.latitude + "&longitude=" + pos.coords.longitude + "&localityLanguage=en";
+            const geoApi = "https://" + "api.bigdatacloud.net/data/reverse-geocode-client?latitude=" + pos.coords.latitude + "&longitude=" + pos.coords.longitude + "&localityLanguage=en";
             fetch(geoApi)
               .then((r) => r.json())
               .then((geo) => {
