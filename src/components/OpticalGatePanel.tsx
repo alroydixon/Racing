@@ -163,12 +163,29 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
       }
     });
 
-    const monCh = supabase.channel('zap-optical-monitor');
-    monCh.subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
-        monitorChannelRef.current = monCh;
-      }
+    const monCh = supabase.channel('zap-optical-monitor', {
+      config: { broadcast: { self: true } },
     });
+    monCh
+      .on('broadcast', { event: 'gate-command' }, ({ payload }) => {
+        if (!payload) return;
+        const matchesRole = payload.role === roleRef.current;
+        const matchesLane = formatRef.current === 'DUAL' || payload.lane === laneRef.current;
+        if (matchesRole && matchesLane) {
+          if (payload.action === 'ARM') {
+            calibrateAndArm();
+          } else if (payload.action === 'DISARM') {
+            clearTreeTimers();
+            setArmed(false);
+            setLocalTreeDisplay('IDLE');
+          }
+        }
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          monitorChannelRef.current = monCh;
+        }
+      });
 
     const channel = supabase
       .channel('optical-gates-sync')
@@ -689,26 +706,26 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
       }
     }
     const nowMon = performance.now();
-    if (monitorChannelRef.current && nowMon - lastPreviewSentRef.current >= 500) {
+    if (monitorChannelRef.current && nowMon - lastPreviewSentRef.current >= 400) {
       lastPreviewSentRef.current = nowMon;
       const monCanvas = document.createElement('canvas');
-      monCanvas.width = 320;
-      monCanvas.height = 180;
+      monCanvas.width = 240;
+      monCanvas.height = 135;
       const mCtx = monCanvas.getContext('2d');
       if (mCtx) {
-        mCtx.drawImage(video, 0, 0, 320, 180);
+        mCtx.drawImage(video, 0, 0, 240, 135);
         if (formatRef.current === 'DUAL') {
           mCtx.strokeStyle = '#fbbf24';
-          mCtx.setLineDash([6, 4]);
+          mCtx.setLineDash([5, 3]);
           mCtx.beginPath();
-          mCtx.moveTo(0, 90);
-          mCtx.lineTo(320, 90);
+          mCtx.moveTo(0, 67);
+          mCtx.lineTo(240, 67);
           mCtx.stroke();
           mCtx.setLineDash([]);
         }
-        mCtx.fillStyle = armedRef.current ? 'rgba(239, 68, 68, 0.85)' : 'rgba(245, 158, 11, 0.75)';
-        mCtx.fillRect(Math.round(320 * 0.3) - 1, 0, 2, 180);
-        mCtx.fillRect(Math.round(320 * 0.7) - 1, 0, 2, 180);
+        mCtx.fillStyle = armedRef.current ? 'rgba(239, 68, 68, 0.9)' : 'rgba(245, 158, 11, 0.85)';
+        mCtx.fillRect(Math.round(240 * 0.3) - 1, 0, 2, 135);
+        mCtx.fillRect(Math.round(240 * 0.7) - 1, 0, 2, 135);
 
         monitorChannelRef.current.send({
           type: 'broadcast',
@@ -718,7 +735,7 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
             format: formatRef.current,
             lane: laneRef.current,
             armed: armedRef.current,
-            image: monCanvas.toDataURL('image/jpeg', 0.5),
+            image: monCanvas.toDataURL('image/jpeg', 0.45),
             deltaSummary: formatRef.current === 'DUAL' ? `L1:${d1A}/${d1B} L2:${d2A}/${d2B}` : `A:${d1A} B:${d1B}`,
           },
         });

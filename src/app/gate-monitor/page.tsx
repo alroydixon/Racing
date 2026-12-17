@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
 const MONITOR_PIN = '2026';
@@ -17,8 +17,8 @@ export default function GateMonitorPage() {
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
-
   const [feeds, setFeeds] = useState<Record<string, GateFeed>>({});
+  const channelRef = useRef<any>(null);
 
   useEffect(() => {
     setNowMs(Date.now());
@@ -28,7 +28,9 @@ export default function GateMonitorPage() {
 
     const tick = setInterval(() => setNowMs(Date.now()), 1000);
 
-    const channel = supabase.channel('zap-optical-monitor');
+    const channel = supabase.channel('zap-optical-monitor', {
+      config: { broadcast: { self: true } },
+    });
     channel
       .on('broadcast', { event: 'gate-preview' }, ({ payload }) => {
         if (!payload?.image) return;
@@ -42,7 +44,6 @@ export default function GateMonitorPage() {
         setFeeds((prev) => {
           const next = { ...prev };
           if (payload.format === 'DUAL') {
-            // A 2-Lane Split camera covers both Lane 1 and Lane 2 for that role
             next[`${payload.role}-1`] = entry;
             next[`${payload.role}-2`] = entry;
           } else {
@@ -51,13 +52,26 @@ export default function GateMonitorPage() {
           return next;
         });
       })
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          channelRef.current = channel;
+        }
+      });
 
     return () => {
       clearInterval(tick);
       supabase.removeChannel(channel);
     };
   }, []);
+
+  const sendGateCommand = (role: 'START' | 'FINISH', lane: 1 | 2, action: 'ARM' | 'DISARM') => {
+    if (!channelRef.current) return;
+    channelRef.current.send({
+      type: 'broadcast',
+      event: 'gate-command',
+      payload: { role, lane, action },
+    });
+  };
 
   const handlePinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,7 +94,7 @@ export default function GateMonitorPage() {
         <div>
           <h1 className="text-xl font-black uppercase">Gate Monitor Locked</h1>
           <p className="text-xs text-zinc-400 mt-1">
-            Enter 4-digit Race Control passcode to view all optical gate cameras
+            Enter 4-digit Race Control passcode to view & control all optical gate cameras
           </p>
         </div>
         <form onSubmit={handlePinSubmit} className="space-y-4">
@@ -105,11 +119,17 @@ export default function GateMonitorPage() {
     );
   }
 
-  const slots = [
-    { key: 'START-1', title: 'Lane 1 — Start + Tree Gate', accent: 'text-amber-400' },
-    { key: 'START-2', title: 'Lane 2 — Start + Tree Gate', accent: 'text-amber-400' },
-    { key: 'FINISH-1', title: 'Lane 1 — Finish + Photo Trap', accent: 'text-emerald-400' },
-    { key: 'FINISH-2', title: 'Lane 2 — Finish + Photo Trap', accent: 'text-emerald-400' },
+  const slots: {
+    key: string;
+    role: 'START' | 'FINISH';
+    lane: 1 | 2;
+    title: string;
+    accent: string;
+  }[] = [
+    { key: 'START-1', role: 'START', lane: 1, title: 'Lane 1 — Start + Tree Gate', accent: 'text-amber-400' },
+    { key: 'START-2', role: 'START', lane: 2, title: 'Lane 2 — Start + Tree Gate', accent: 'text-amber-400' },
+    { key: 'FINISH-1', role: 'FINISH', lane: 1, title: 'Lane 1 — Finish + Photo Trap', accent: 'text-emerald-400' },
+    { key: 'FINISH-2', role: 'FINISH', lane: 2, title: 'Lane 2 — Finish + Photo Trap', accent: 'text-emerald-400' },
   ];
 
   return (
@@ -117,7 +137,7 @@ export default function GateMonitorPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
         <div>
           <span className="text-xs font-black uppercase tracking-widest text-sky-400">
-            ZAP Race Control Multi-View
+            ZAP Race Control Multi-View & Remote Trigger
           </span>
           <h1 className="text-2xl sm:text-3xl font-black uppercase mt-0.5">
             Optical Gate Camera Monitor (All Lanes)
@@ -145,7 +165,7 @@ export default function GateMonitorPage() {
               key={slot.key}
               className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden flex flex-col"
             >
-              <div className="px-4 py-3 bg-zinc-950 border-b border-zinc-800 flex items-center justify-between">
+              <div className="px-4 py-3 bg-zinc-950 border-b border-zinc-800 flex items-center justify-between gap-2">
                 <h2 className={`text-sm font-black uppercase ${slot.accent}`}>{slot.title}</h2>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
@@ -180,6 +200,26 @@ export default function GateMonitorPage() {
                     </p>
                   </div>
                 )}
+              </div>
+
+              {/* Remote Arm / Re-Calibrate / Disarm Controls */}
+              <div className="p-3 bg-zinc-950 border-t border-zinc-800 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={!isOnline}
+                  onClick={() => sendGateCommand(slot.role, slot.lane, 'ARM')}
+                  className="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-black uppercase tracking-wider transition"
+                >
+                  {feed?.armed ? 'Re-Calibrate & Arm' : 'Remote Arm Gate'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!isOnline || !feed?.armed}
+                  onClick={() => sendGateCommand(slot.role, slot.lane, 'DISARM')}
+                  className="py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-black uppercase tracking-wider transition"
+                >
+                  Remote Disarm
+                </button>
               </div>
             </div>
           );
