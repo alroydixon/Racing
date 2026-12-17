@@ -287,8 +287,8 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
                   split_100_200_ms: nextSplits.t100_200 || null,
                   split_eighth_ms: nextSplits.tEighth || null,
                   peak_g_force: Number(peakGRef.current.toFixed(2)),
-                  status_note: 'OK',
-                  is_valid: true,
+                  status_note: 'GPS PERSONAL',
+                  is_valid: false,
                 },
               ]);
               if (onRunSaved) onRunSaved();

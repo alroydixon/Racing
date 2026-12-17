@@ -31,6 +31,7 @@ export default function LiveResultsPage() {
         .from('race_runs')
         .select('*, race_entries(id, permanent_number, full_name, avatar_url, car_make, car_model, drivetrain, racing_classes(name))')
         .eq('event_date', targetDate)
+        .neq('event_name', 'ZAP In-Car GPS Telemetry')
         .order('recorded_at', { ascending: false }),
       supabase.from('race_runs').select('event_date').order('event_date', { ascending: false }),
     ]);
