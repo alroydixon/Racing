@@ -23,6 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/register" className="hover:text-red-400 transition">Entry Form</Link>
               <Link href="/driver" className="text-amber-400 hover:text-amber-300 transition">Driver Portal</Link>
               <Link href="/optical-gate" className="text-amber-400 hover:text-amber-300 transition">Optical Gate</Link>
+              <Link href="/gate-monitor" className="text-sky-400 hover:text-sky-300 transition">Gate Monitor</Link>
               <Link href="/staging" className="hover:text-red-400 transition">Staging</Link>
               <Link href="/control" className="hover:text-red-400 transition">Race Control</Link>
               <Link href="/stream" className="text-emerald-400 hover:text-emerald-300 transition">Live Stream</Link>
