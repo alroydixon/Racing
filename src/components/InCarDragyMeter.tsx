@@ -28,6 +28,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
   const [currentG, setCurrentG] = useState(0);
   const [peakG, setPeakG] = useState(0);
   const [gpsStatus, setGpsStatus] = useState('Standby');
+  const [trackLocation, setTrackLocation] = useState<string>('');
   const [runStatus, setRunStatus] = useState<'READY' | 'LAUNCHED' | 'COMPLETE' | 'ABORTED'>('READY');
   const [splits, setSplits] = useState<{
     t0_60?: number;
@@ -58,6 +59,8 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
   const currentGRef = useRef<number>(0);
   const peakGRef = useRef<number>(0);
   const splitsRef = useRef<any>({});
+  const locationRef = useRef<string>('');
+  const geocodedOnceRef = useRef<boolean>(false);
 
   useEffect(() => {
     const ch = supabase.channel('zap-live-track-stream');
@@ -78,6 +81,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
       payload: {
         carNumber: driverProfile.permanent_number,
         driverName: driverProfile.full_name,
+        trackLocation: locationRef.current || null,
         runStatus: splitsRef.current.tQuarter ? "COMPLETE" : launchTimeRef.current ? "LAUNCHED" : "READY",
         speedKmh: Math.round(speedRef.current),
         distanceM: Math.round(distanceRef.current),
@@ -116,6 +120,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     setActive(true);
     resetRunCounters();
     setGpsStatus('Acquiring GPS, Motion & In-Car Cam...');
+    geocodedOnceRef.current = false;
 
     try {
       const DME = (window as any).DeviceMotionEvent;
@@ -194,6 +199,23 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
         async (pos) => {
           const now = performance.now();
           setGpsStatus(`GPS Locked (±${Math.round(pos.coords.accuracy)}m)`);
+          if (!geocodedOnceRef.current) {
+            geocodedOnceRef.current = true;
+            const geoApi = "https://bigdatacloud.net" + pos.coords.latitude + "&longitude=" + pos.coords.longitude + "&localityLanguage=en";
+            fetch(geoApi)
+              .then((r) => r.json())
+              .then((geo) => {
+                const city = geo?.city || geo?.locality || "";
+                const region = geo?.principalSubdivision || "";
+                const formatted = [city, region].filter((v, i, arr) => v && arr.indexOf(v) === i).join(", ");
+                if (formatted) {
+                  locationRef.current = formatted;
+                  setTrackLocation(formatted);
+                  broadcastLiveTelemetry();
+                }
+              })
+              .catch(() => {});
+          }
 
           // Use hardware Doppler speed if available, otherwise compute from GPS coordinate delta
           let kmh = pos.coords.speed !== null && pos.coords.speed >= 0 ? pos.coords.speed * 3.6 : 0;
@@ -254,6 +276,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
                 {
                   entry_id: driverProfile.id,
                   event_name: 'ZAP In-Car GPS Telemetry',
+                  track_location: locationRef.current || null,
                   event_date: computeTodaySast(),
                   total_time_ms: elapsed,
                   reaction_time_ms: 0,
@@ -446,6 +469,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
                 Live: {currentG.toFixed(2)} G • Peak: {peakG.toFixed(2)} G
               </p>
               <p className="text-[11px] text-zinc-400">{gpsStatus}</p>
+              {trackLocation && <p className="text-[11px] font-semibold text-sky-400">📍 {trackLocation}</p>}
             </div>
           </div>
 
