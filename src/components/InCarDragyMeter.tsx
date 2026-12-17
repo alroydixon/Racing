@@ -28,7 +28,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
   const [currentG, setCurrentG] = useState(0);
   const [peakG, setPeakG] = useState(0);
   const [gpsStatus, setGpsStatus] = useState('Standby');
-  const [runStatus, setRunStatus] = useState<'READY' | 'LAUNCHED' | 'COMPLETE'>('READY');
+  const [runStatus, setRunStatus] = useState<'READY' | 'LAUNCHED' | 'COMPLETE' | 'ABORTED'>('READY');
   const [splits, setSplits] = useState<{
     t0_60?: number;
     t0_100?: number;
@@ -78,6 +78,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
       payload: {
         carNumber: driverProfile.permanent_number,
         driverName: driverProfile.full_name,
+        runStatus: splitsRef.current.tQuarter ? "COMPLETE" : launchTimeRef.current ? "LAUNCHED" : "READY",
         speedKmh: Math.round(speedRef.current),
         distanceM: Math.round(distanceRef.current),
         currentG: currentGRef.current.toFixed(2),
@@ -437,7 +438,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
                   <span className="text-xs font-bold text-zinc-400 ml-1.5">km/h</span>
                   <span className="text-xs font-mono text-emerald-400 ml-3">{distanceM}m</span>
                 </div>
-                <span className="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-400 text-xs font-black uppercase">
+                <span className={`px-2.5 py-1 rounded text-xs font-black uppercase ${runStatus === 'ABORTED' ? 'bg-red-500/20 text-red-400' : 'bg-emerald-500/20 text-emerald-400'}`}>
                   {runStatus}
                 </span>
               </div>
