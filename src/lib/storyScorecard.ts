@@ -5,6 +5,7 @@ export interface ScorecardRunData {
   drivetrain?: string;
   className?: string;
   avatarUrl?: string | null;
+  carPhotoUrl?: string | null;
   eventName?: string;
   eventDate: string;
   finalTimeMs: number;
@@ -102,6 +103,17 @@ export async function generateStoryScorecardBlob(data: ScorecardRunData): Promis
   ctx.fillStyle = '#fbbf24';
   ctx.font = `800 21px ${SANS_CLEAN}`;
   ctx.fillText(`${(data.eventName || 'ZAP TIMING SYSTEMS').toUpperCase()}   •   ${data.eventDate}`, 540, 154);
+
+  const carImg = data.carPhotoUrl ? await loadImageCors(data.carPhotoUrl) : null;
+  if (carImg) {
+    ctx.save();
+    ctx.globalAlpha = 0.32;
+    const cScale = Math.max(w / carImg.width, 760 / carImg.height);
+    const cw = carImg.width * cScale;
+    const ch = carImg.height * cScale;
+    ctx.drawImage(carImg, (w - cw) / 2, 190, cw, ch);
+    ctx.restore();
+  }
 
   const avatarImg = data.avatarUrl ? await loadImageCors(data.avatarUrl) : null;
   if (avatarImg) {

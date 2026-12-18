@@ -30,7 +30,7 @@ export default function LiveResultsPage() {
     const [{ data: runsData }, { data: allDatesData }] = await Promise.all([
       supabase
         .from('race_runs')
-        .select('*, race_entries(id, permanent_number, full_name, avatar_url, car_make, car_model, drivetrain, racing_classes(name))')
+        .select('*, race_entries(id, permanent_number, full_name, avatar_url, car_photo_url, car_make, car_model, drivetrain, racing_classes(name))')
         .eq('event_date', targetDate)
         .neq('event_name', 'ZAP In-Car GPS Telemetry')
         .order('recorded_at', { ascending: false }),
@@ -102,6 +102,7 @@ export default function LiveResultsPage() {
       drivetrain: run.race_entries?.drivetrain,
       className: run.race_entries?.racing_classes?.name,
       avatarUrl: run.race_entries?.avatar_url,
+                        carPhotoUrl: run.race_entries?.car_photo_url,
       eventName: run.event_name,
       eventDate: run.event_date,
       finalTimeMs: run.final_time_ms,
@@ -172,14 +173,16 @@ export default function LiveResultsPage() {
                       <button
                         type="button"
                         disabled={generatingId === driver.run_id}
-                        onClick={() => shareOrDownloadStoryScorecard({ driverName: driver.full_name, carNumber: driver.permanent_number, carMakeModel: driver.vehicle, drivetrain: driver.drivetrain, className: driver.class_name, avatarUrl: driver.avatar_url, eventName: driver.event_name, eventDate: driver.event_date, finalTimeMs: driver.final_time_ms, reactionTimeMs: driver.reaction_time_ms, trapSpeedKmh: driver.trap_speed_kmh, statusNote: medals[idx], isValid: true })}
+                        onClick={() => shareOrDownloadStoryScorecard({ driverName: driver.full_name, carNumber: driver.permanent_number, carMakeModel: driver.vehicle, drivetrain: driver.drivetrain, className: driver.class_name, avatarUrl: driver.avatar_url,
+                          carPhotoUrl: driver.car_photo_url, eventName: driver.event_name, eventDate: driver.event_date, finalTimeMs: driver.final_time_ms, reactionTimeMs: driver.reaction_time_ms, trapSpeedKmh: driver.trap_speed_kmh, statusNote: medals[idx], isValid: true })}
                         className="py-2.5 px-2 rounded-xl bg-gradient-to-r from-blue-600 to-red-600 hover:opacity-90 text-[11px] font-black uppercase tracking-wider transition"
                       >
                         {generatingId === driver.run_id ? 'Creating...' : 'Story PNG'}
                       </button>
                       <button
                         type="button"
-                        onClick={() => shareScorecardToWhatsApp({ driverName: driver.full_name, carNumber: driver.permanent_number, carMakeModel: driver.vehicle, drivetrain: driver.drivetrain, className: driver.class_name, avatarUrl: driver.avatar_url, eventName: driver.event_name, eventDate: driver.event_date, finalTimeMs: driver.final_time_ms, reactionTimeMs: driver.reaction_time_ms, trapSpeedKmh: driver.trap_speed_kmh, statusNote: medals[idx], isValid: true })}
+                        onClick={() => shareScorecardToWhatsApp({ driverName: driver.full_name, carNumber: driver.permanent_number, carMakeModel: driver.vehicle, drivetrain: driver.drivetrain, className: driver.class_name, avatarUrl: driver.avatar_url,
+                          carPhotoUrl: driver.car_photo_url, eventName: driver.event_name, eventDate: driver.event_date, finalTimeMs: driver.final_time_ms, reactionTimeMs: driver.reaction_time_ms, trapSpeedKmh: driver.trap_speed_kmh, statusNote: medals[idx], isValid: true })}
                         className="py-2.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-[11px] font-black uppercase tracking-wider transition"
                       >
                         WhatsApp
@@ -226,7 +229,8 @@ export default function LiveResultsPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => shareScorecardToWhatsApp({ driverName: run.race_entries?.full_name || 'Driver', carNumber: run.race_entries?.permanent_number || '0', carMakeModel: `${run.race_entries?.car_make || ''} ${run.race_entries?.car_model || ''}`.trim(), drivetrain: run.race_entries?.drivetrain, className: run.race_entries?.racing_classes?.name, avatarUrl: run.race_entries?.avatar_url, eventName: run.event_name, eventDate: run.event_date, finalTimeMs: run.final_time_ms, reactionTimeMs: run.reaction_time_ms, trapSpeedKmh: run.trap_speed_kmh, statusNote: run.status_note, isValid: run.is_valid, trackLocation: run.track_location })}
+                    onClick={() => shareScorecardToWhatsApp({ driverName: run.race_entries?.full_name || 'Driver', carNumber: run.race_entries?.permanent_number || '0', carMakeModel: `${run.race_entries?.car_make || ''} ${run.race_entries?.car_model || ''}`.trim(), drivetrain: run.race_entries?.drivetrain, className: run.race_entries?.racing_classes?.name, avatarUrl: run.race_entries?.avatar_url,
+                        carPhotoUrl: run.race_entries?.car_photo_url, eventName: run.event_name, eventDate: run.event_date, finalTimeMs: run.final_time_ms, reactionTimeMs: run.reaction_time_ms, trapSpeedKmh: run.trap_speed_kmh, statusNote: run.status_note, isValid: run.is_valid, trackLocation: run.track_location })}
                     className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-black uppercase text-white transition"
                   >
                     WhatsApp
