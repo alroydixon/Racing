@@ -12,6 +12,8 @@ export default function LiveStreamPage() {
   const [pinError, setPinError] = useState(false);
 
   const [isBroadcasting, setIsBroadcasting] = useState(false);
+  const [trackStreamActive, setTrackStreamActive] = useState(false);
+  const trackStreamActiveRef = useRef<boolean>(false);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [fpsSetting, setFpsSetting] = useState<number>(12);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -66,15 +68,15 @@ export default function LiveStreamPage() {
       .on('broadcast', { event: 'video-frame' }, ({ payload }) => {
         if (payload?.image) {
           setTrackFrameDataUrl(payload.image);
+          setTrackStreamActive(true);
+          trackStreamActiveRef.current = true;
           setStreamStatus('LIVE');
           lastFrameTimeRef.current = Date.now();
         }
       })
       .on('broadcast', { event: 'driver-cam-frame' }, ({ payload }) => {
-        if (payload?.image) {
+        if (payload?.image && trackStreamActiveRef.current) {
           setDriverFrameDataUrl(payload.image);
-          setStreamStatus('LIVE');
-          lastFrameTimeRef.current = Date.now();
         }
       })
       .on('broadcast', { event: 'driver-cam-ended' }, () => {
@@ -87,7 +89,10 @@ export default function LiveStreamPage() {
       })
       .on('broadcast', { event: 'stream-ended' }, () => {
         setStreamStatus('OFFLINE');
+        setTrackStreamActive(false);
+        trackStreamActiveRef.current = false;
         setTrackFrameDataUrl(null);
+        setDriverFrameDataUrl(null);
       })
       .on('presence', { event: 'sync' }, () => {
         const state = channel.presenceState();
@@ -110,6 +115,10 @@ export default function LiveStreamPage() {
     const heartbeatCheck = setInterval(() => {
       if (lastFrameTimeRef.current > 0 && Date.now() - lastFrameTimeRef.current > 4000) {
         setStreamStatus('OFFLINE');
+        setTrackStreamActive(false);
+        trackStreamActiveRef.current = false;
+        setTrackFrameDataUrl(null);
+        setDriverFrameDataUrl(null);
       }
     }, 2000);
 
@@ -150,6 +159,8 @@ export default function LiveStreamPage() {
       }
 
       setIsBroadcasting(true);
+      setTrackStreamActive(true);
+      trackStreamActiveRef.current = true;
       setStreamStatus('LIVE');
 
       const intervalMs = Math.round(1000 / fpsSetting);
@@ -197,18 +208,22 @@ export default function LiveStreamPage() {
       videoRef.current.srcObject = null;
     }
     setIsBroadcasting(false);
+    setTrackStreamActive(false);
+    trackStreamActiveRef.current = false;
+    setDriverFrameDataUrl(null);
     setStreamStatus('OFFLINE');
     if (channelRef.current) {
       await channelRef.current.send({ type: 'broadcast', event: 'stream-ended', payload: {} });
     }
   };
 
-  const displayedFrame =
-    activeCamSource === 'TRACK'
-      ? trackFrameDataUrl
-      : activeCamSource === 'DRIVER'
-      ? driverFrameDataUrl
-      : driverFrameDataUrl || trackFrameDataUrl;
+  const displayedFrame = !trackStreamActive
+    ? null
+    : activeCamSource === 'TRACK'
+    ? trackFrameDataUrl
+    : activeCamSource === 'DRIVER'
+    ? driverFrameDataUrl
+    : driverFrameDataUrl || trackFrameDataUrl;
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">

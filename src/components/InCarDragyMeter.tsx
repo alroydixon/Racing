@@ -45,6 +45,8 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
   const [cameraLens, setCameraLens] = useState<'environment' | 'user'>('environment');
   const [treeType, setTreeType] = useState<'SPORTSMAN' | 'PRO' | 'TRACK_SYNC'>('SPORTSMAN');
   const [cameraOn, setCameraOn] = useState(false);
+  const [mainStreamLive, setMainStreamLive] = useState(false);
+  const lastMainStreamPingRef = useRef<number>(0);
 
   const [speedKmh, setSpeedKmh] = useState(0);
   const [distanceM, setDistanceM] = useState(0);
@@ -132,7 +134,22 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
 
   useEffect(() => {
     const ch = supabase.channel('zap-live-track-stream');
-    ch.subscribe();
+    ch
+      .on('broadcast', { event: 'video-frame' }, () => {
+        lastMainStreamPingRef.current = Date.now();
+        setMainStreamLive(true);
+      })
+      .on('broadcast', { event: 'stream-ended' }, () => {
+        lastMainStreamPingRef.current = 0;
+        setMainStreamLive(false);
+      })
+      .subscribe();
+
+    const liveCheck = setInterval(() => {
+      if (lastMainStreamPingRef.current > 0 && Date.now() - lastMainStreamPingRef.current > 4000) {
+        setMainStreamLive(false);
+      }
+    }, 2000);
     channelRef.current = ch;
 
     const beamSub = supabase
@@ -160,6 +177,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     beamSubRef.current = beamSub;
 
     return () => {
+      clearInterval(liveCheck);
       disarmMeter();
       supabase.removeChannel(ch);
       supabase.removeChannel(beamSub);
@@ -642,7 +660,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
               <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
               <canvas ref={canvasRef} className="hidden" />
               <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-red-600 text-[10px] font-black uppercase">
-                {cameraOn ? 'Streaming Live to Track Feed' : 'Camera Standby'}
+                {!cameraOn ? 'Camera Standby' : mainStreamLive ? 'ON AIR • Live Stream Active' : 'Driver Portal Only (Live Stream Offline)'}
               </span>
             </div>
 
