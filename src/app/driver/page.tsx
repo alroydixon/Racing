@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { DriverAvatar } from '@/components/DriverAvatar';
+import { shareOrDownloadStoryScorecard } from '@/lib/storyScorecard';
 import { InCarDragyMeter } from '@/components/InCarDragyMeter';
 
 export default function DriverPortalPage() {
@@ -972,6 +973,7 @@ export default function DriverPortalPage() {
                   <th className="py-2.5 px-2.5 sm:px-4">Trap Speed</th>
                   <th className="py-2.5 px-2.5 sm:px-4">Status</th>
                   <th className="py-2.5 px-2.5 sm:px-4 text-right">Final Time</th>
+                    <th className="py-2.5 px-2.5 sm:px-4 text-right">Share</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800">

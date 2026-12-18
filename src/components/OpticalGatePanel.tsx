@@ -541,17 +541,7 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
 
     setLastResultBanner(`FINISH (Lane ${targetLane}): ${driverLabel} — ${elapsedSec}s @ ${actualTrapSpeedKmh} km/h (${statusNote})`);
 
-    const snapshotUrl = await captureAndUploadFinishSnapshot({
-      targetLane,
-      isDual: formatRef.current === 'DUAL',
-      driverLabel,
-      carLabel,
-      elapsedSec,
-      speedKmh: actualTrapSpeedKmh,
-      rtSec,
-      statusNote,
-      dateStr: todayDate,
-    });
+    const snapshotUrl: string | null = null;
     if (snapshotUrl) {
       setLastSnapshots((prev) => [...prev.filter((s) => s.lane !== targetLane), { lane: targetLane, url: snapshotUrl }]);
     }
