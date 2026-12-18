@@ -26,6 +26,8 @@ export default function DriverPortalPage() {
   const [savingGarage, setSavingGarage] = useState(false);
   const [garageMsg, setGarageMsg] = useState<string | null>(null);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [carPhotoFile, setCarPhotoFile] = useState<File | null>(null);
+  const [carPhotoPreview, setCarPhotoPreview] = useState<string | null>(null);
   const [garageForm, setGarageForm] = useState({
     phone: '',
     car_make: '',
