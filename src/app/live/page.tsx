@@ -62,6 +62,7 @@ export default function LiveResultsPage() {
               permanent_number: d.permanent_number,
               full_name: d.full_name,
               avatar_url: d.avatar_url,
+              car_photo_url: d.car_photo_url,
               vehicle: `${d.car_make} ${d.car_model}`,
               drivetrain: d.drivetrain,
               final_time_ms: run.final_time_ms,
