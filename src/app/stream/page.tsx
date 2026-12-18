@@ -320,7 +320,7 @@ export default function LiveStreamPage() {
                 <>
                   <div className="flex items-baseline justify-between">
                     <span className="text-3xl font-mono font-black text-white">{liveTelemetry.speedKmh}</span>
-                    <span className="text-xs font-bold text-zinc-200">km/h • {liveTelemetry.distanceM || 0}m</span>
+                    <span className="text-xs font-bold text-zinc-200">km/h • {liveTelemetry.distanceM || 0}m{liveTelemetry.rt ? ` • RT ${liveTelemetry.rt}` : ""}</span>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono pt-1 border-t border-white/20">
                     <div>
