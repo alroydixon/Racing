@@ -25,6 +25,20 @@ function loadImageCors(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
+function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
 export async function generateStoryScorecardBlob(data: ScorecardRunData): Promise<Blob | null> {
   const w = 1080;
   const h = 1920;
@@ -34,204 +48,234 @@ export async function generateStoryScorecardBlob(data: ScorecardRunData): Promis
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  // 1. Base dark background
-  ctx.fillStyle = '#07090e';
+  const SANS_HEAVY = '"Arial Black", "Helvetica Neue", Inter, system-ui, sans-serif';
+  const SANS_CLEAN = '"Helvetica Neue", Inter, Arial, system-ui, sans-serif';
+
+  ctx.fillStyle = '#06080d';
   ctx.fillRect(0, 0, w, h);
 
-  // 2. Left Half: Warm Studio / Garage Amber Tone (x: 0 -> 540)
   const leftGrad = ctx.createLinearGradient(0, 0, 540, h);
-  leftGrad.addColorStop(0, '#2a180d');
-  leftGrad.addColorStop(0.5, '#1b110b');
-  leftGrad.addColorStop(1, '#09090b');
+  leftGrad.addColorStop(0, '#2e180b');
+  leftGrad.addColorStop(0.45, '#190f09');
+  leftGrad.addColorStop(1, '#07080c');
   ctx.fillStyle = leftGrad;
   ctx.fillRect(0, 0, 540, h);
 
-  // 3. Right Half: Cool Cobalt Racing Cockpit Tone (x: 540 -> 1080)
   const rightGrad = ctx.createLinearGradient(540, 0, w, h);
-  rightGrad.addColorStop(0, '#0b1e3b');
-  rightGrad.addColorStop(0.5, '#071326');
-  rightGrad.addColorStop(1, '#05070c');
+  rightGrad.addColorStop(0, '#0a2144');
+  rightGrad.addColorStop(0.45, '#07142b');
+  rightGrad.addColorStop(1, '#05070b');
   ctx.fillStyle = rightGrad;
   ctx.fillRect(540, 0, 540, h);
 
-  // 4. Subtle racing grid & speed lines on right half
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.12)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
   ctx.lineWidth = 2;
-  for (let y = 260; y < 1450; y += 70) {
+  for (let y = 240; y < 1450; y += 64) {
     ctx.beginPath();
     ctx.moveTo(540, y);
-    ctx.lineTo(w, y - 45);
+    ctx.lineTo(w, y - 40);
     ctx.stroke();
   }
 
-  // 5. Center Split Portrait / Emblem Composition
+  const beamGrad = ctx.createLinearGradient(518, 0, 562, 0);
+  beamGrad.addColorStop(0, 'rgba(59, 130, 246, 0)');
+  beamGrad.addColorStop(0.5, 'rgba(96, 165, 250, 0.75)');
+  beamGrad.addColorStop(1, 'rgba(59, 130, 246, 0)');
+  ctx.fillStyle = beamGrad;
+  ctx.fillRect(518, 0, 44, h);
+
+  ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+  ctx.fillRect(539, 0, 2, h);
+
+  drawRoundedRect(ctx, 130, 78, w - 260, 96, 20);
+  ctx.fillStyle = 'rgba(8, 11, 18, 0.85)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = `800 22px ${SANS_CLEAN}`;
+  ctx.fillText('OFFICIAL TIMING SLIP   •   EVERY THOUSANDTH COUNTS', 540, 120);
+
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = `800 21px ${SANS_CLEAN}`;
+  ctx.fillText(`${(data.eventName || 'ZAP TIMING SYSTEMS').toUpperCase()}   •   ${data.eventDate}`, 540, 154);
+
   const avatarImg = data.avatarUrl ? await loadImageCors(data.avatarUrl) : null;
   if (avatarImg) {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(540, 620, 290, 0, Math.PI * 2);
+    ctx.arc(540, 575, 275, 0, Math.PI * 2);
     ctx.closePath();
     ctx.clip();
 
-    // Draw driver photo centered
-    const scale = Math.max(580 / avatarImg.width, 580 / avatarImg.height);
+    const scale = Math.max(550 / avatarImg.width, 550 / avatarImg.height);
     const dw = avatarImg.width * scale;
     const dh = avatarImg.height * scale;
-    ctx.drawImage(avatarImg, 540 - dw / 2, 620 - dh / 2, dw, dh);
+    ctx.drawImage(avatarImg, 540 - dw / 2, 575 - dh / 2, dw, dh);
 
-    // Apply warm tint on left half & cool blue racing visor tint on right half
-    ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
-    ctx.fillRect(250, 330, 290, 580);
-    ctx.fillStyle = 'rgba(37, 99, 235, 0.28)';
-    ctx.fillRect(540, 330, 290, 580);
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+    ctx.fillRect(265, 300, 275, 550);
+    ctx.fillStyle = 'rgba(37, 99, 235, 0.24)';
+    ctx.fillRect(540, 300, 275, 550);
     ctx.restore();
 
-    // Crisp outer ring
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(540, 620, 290, 0, Math.PI * 2);
+    ctx.arc(540, 575, 275, 0, Math.PI * 2);
     ctx.stroke();
   } else {
-    // High-contrast racing number medallion if no avatar uploaded
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillStyle = '#0b101b';
     ctx.beginPath();
-    ctx.arc(540, 620, 250, 0, Math.PI * 2);
+    ctx.arc(540, 575, 245, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(59, 130, 246, 0.5)';
-    ctx.lineWidth = 6;
+
+    ctx.strokeStyle = 'rgba(96, 165, 250, 0.55)';
+    ctx.lineWidth = 5;
     ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'italic 900 150px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`#${data.carNumber}`, 540, 670);
+    ctx.font = `italic 900 138px ${SANS_HEAVY}`;
+    ctx.fillText(`#${data.carNumber}`, 540, 622);
   }
 
-  // 6. Glowing Vertical Center Split Laser Beam (x = 540)
-  const beamGrad = ctx.createLinearGradient(524, 0, 556, 0);
-  beamGrad.addColorStop(0, 'rgba(59, 130, 246, 0)');
-  beamGrad.addColorStop(0.5, 'rgba(96, 165, 250, 0.95)');
-  beamGrad.addColorStop(1, 'rgba(59, 130, 246, 0)');
-  ctx.fillStyle = beamGrad;
-  ctx.fillRect(524, 0, 32, h);
+  drawRoundedRect(ctx, 76, 895, w - 152, 185, 24);
+  ctx.fillStyle = 'rgba(8, 11, 18, 0.90)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
-  ctx.fillStyle = '#e0f2fe';
-  ctx.fillRect(538, 0, 4, h);
-
-  // 7. Top Poster Tagline (Movie-poster style uppercase tracked text)
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = 'italic 700 26px sans-serif';
-  ctx.fillText('OFFICIAL TIMING SLIP  •  EVERY THOUSANDTH COUNTS', 540, 120);
-
-  ctx.fillStyle = '#fbbf24';
-  ctx.font = '800 24px monospace';
-  ctx.fillText(
-    `${(data.eventName || 'ZAP TIMING SYSTEMS').toUpperCase()}  |  ${data.eventDate}`,
-    540,
-    165
-  );
-
-  // 8. Driver & Vehicle Billing Block (Above Main Time)
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '800 24px sans-serif';
-  ctx.fillText(
-    `CAR #${data.carNumber}   •   ${(data.className || 'OPEN CLASS').toUpperCase()}`,
-    540,
-    995
-  );
+  ctx.fillStyle = '#60a5fa';
+  ctx.font = `800 22px ${SANS_CLEAN}`;
+  ctx.fillText(`CAR #${data.carNumber}   •   ${(data.className || 'OPEN CLASS').toUpperCase()}`, 540, 942);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'italic 900 62px sans-serif';
-  ctx.fillText(data.driverName.toUpperCase(), 540, 1070);
+  ctx.font = `italic 900 58px ${SANS_HEAVY}`;
+  ctx.fillText(data.driverName.toUpperCase(), 540, 1008);
 
   ctx.fillStyle = '#cbd5e1';
-  ctx.font = '700 32px sans-serif';
-  ctx.fillText(
-    `${data.carMakeModel.toUpperCase()}${data.drivetrain ? ` (${data.drivetrain})` : ''}`,
-    540,
-    1122
-  );
+  ctx.font = `700 28px ${SANS_CLEAN}`;
+  ctx.fillText(`${data.carMakeModel.toUpperCase()}${data.drivetrain ? ` (${data.drivetrain})` : ''}`, 540, 1054);
 
-  // 9. Hero Elapsed Time & Trap Speed Telemetry Card
-  const cardX = 80;
-  const cardY = 1175;
-  const cardW = w - 160;
-  const cardH = 310;
+  const cardX = 76;
+  const cardY = 1105;
+  const cardW = w - 152;
+  const cardH = 385;
 
-  ctx.fillStyle = 'rgba(9, 12, 18, 0.88)';
-  ctx.fillRect(cardX, cardY, cardW, cardH);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 28);
+  ctx.fillStyle = 'rgba(7, 10, 16, 0.94)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(cardX, cardY, cardW, cardH);
+  ctx.stroke();
 
-  // Official Time (Hero Figure)
-  const elapsedSec = (data.finalTimeMs / 1000).toFixed(3);
   const valid = data.isValid !== false;
+  ctx.fillStyle = valid ? '#10b981' : '#ef4444';
+  ctx.fillRect(cardX + 36, cardY, cardW - 72, 5);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = `800 20px ${SANS_CLEAN}`;
+  ctx.fillText('OFFICIAL ELAPSED TIME', 540, cardY + 46);
+
+  const elapsedSec = (data.finalTimeMs / 1000).toFixed(3);
+  ctx.save();
+  ctx.shadowColor = valid ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)';
+  ctx.shadowBlur = 24;
   ctx.fillStyle = valid ? '#34d399' : '#f87171';
-  ctx.font = 'italic 900 132px monospace';
-  ctx.fillText(`${elapsedSec}s`, 540, cardY + 145);
+  ctx.font = `italic 900 142px ${SANS_HEAVY}`;
+  ctx.fillText(`${elapsedSec}s`, 540, cardY + 182);
+  ctx.restore();
 
-  // Sub-metrics row: Reaction Time | Trap Speed | Status
+  const boxY = cardY + 225;
+  const boxH = 112;
+  const gap = 18;
+  const innerW = cardW - 64;
+  const boxW = (innerW - gap * 2) / 3;
+
   const rtSec = data.reactionTimeMs !== undefined ? `${(data.reactionTimeMs / 1000).toFixed(3)}s` : '0.000s';
-  const speedText = data.trapSpeedKmh ? `${data.trapSpeedKmh} KM/H` : 'OFFICIAL PASS';
-  const statusText = (data.statusNote || (valid ? 'VALID RUN' : 'INVALID')).toUpperCase();
+  const speedText = data.trapSpeedKmh ? `${data.trapSpeedKmh} KM/H` : '—';
+  const statusText = (data.statusNote || (valid ? 'OFFICIAL' : 'INVALID')).toUpperCase();
 
-  ctx.fillStyle = '#fbbf24';
-  ctx.font = '800 30px monospace';
-  ctx.fillText(`RT ${rtSec}   |   ${speedText}   |   ${statusText}`, 540, cardY + 225);
+  const stats = [
+    { label: 'REACTION', value: rtSec, color: '#f8fafc' },
+    { label: 'TRAP SPEED', value: speedText, color: '#fbbf24' },
+    { label: 'RESULT', value: statusText, color: valid ? '#34d399' : '#f87171' },
+  ];
+
+  stats.forEach((st, idx) => {
+    const bx = cardX + 32 + idx * (boxW + gap);
+    drawRoundedRect(ctx, bx, boxY, boxW, boxH, 16);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = `700 18px ${SANS_CLEAN}`;
+    ctx.fillText(st.label, bx + boxW / 2, boxY + 38);
+
+    ctx.fillStyle = st.color;
+    ctx.font = `italic 900 32px ${SANS_HEAVY}`;
+    ctx.fillText(st.value, bx + boxW / 2, boxY + 84);
+  });
 
   if (data.trackLocation) {
     ctx.fillStyle = '#7dd3fc';
-    ctx.font = '700 24px sans-serif';
-    ctx.fillText(data.trackLocation.toUpperCase(), 540, cardY + 275);
+    ctx.font = `700 20px ${SANS_CLEAN}`;
+    ctx.fillText(data.trackLocation.toUpperCase(), 540, cardY + 366);
   }
 
-  // 10. Custom Interlocking "ZT" (ZAP TIMING) Emblem + Bold Italic Title
-  const logoY = 1615;
-  // Blue "Z" swoosh block
+  drawRoundedRect(ctx, 185, 1535, w - 370, 175, 28);
+  ctx.fillStyle = 'rgba(7, 10, 16, 0.94)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const logoY = 1622;
   ctx.fillStyle = '#2563eb';
   ctx.beginPath();
-  ctx.moveTo(220, logoY - 55);
-  ctx.lineTo(355, logoY - 55);
-  ctx.lineTo(335, logoY - 22);
-  ctx.lineTo(270, logoY - 22);
-  ctx.lineTo(335, logoY + 35);
-  ctx.lineTo(320, logoY + 65);
-  ctx.lineTo(195, logoY + 65);
-  ctx.lineTo(215, logoY + 32);
-  ctx.lineTo(278, logoY + 32);
-  ctx.lineTo(212, logoY - 25);
+  ctx.moveTo(245, logoY - 48);
+  ctx.lineTo(375, logoY - 48);
+  ctx.lineTo(362, logoY - 18);
+  ctx.lineTo(295, logoY + 22);
+  ctx.lineTo(355, logoY + 22);
+  ctx.lineTo(342, logoY + 52);
+  ctx.lineTo(222, logoY + 52);
+  ctx.lineTo(235, logoY + 22);
+  ctx.lineTo(302, logoY - 18);
+  ctx.lineTo(232, logoY - 18);
   ctx.closePath();
   ctx.fill();
 
-  // Crimson Red "T" interlocking bar
   ctx.fillStyle = '#dc2626';
   ctx.beginPath();
-  ctx.moveTo(315, logoY - 55);
-  ctx.lineTo(435, logoY - 55);
-  ctx.lineTo(422, logoY - 20);
-  ctx.lineTo(382, logoY - 20);
-  ctx.lineTo(352, logoY + 65);
-  ctx.lineTo(312, logoY + 65);
-  ctx.lineTo(342, logoY - 20);
-  ctx.lineTo(302, logoY - 20);
+  ctx.moveTo(355, logoY - 48);
+  ctx.lineTo(475, logoY - 48);
+  ctx.lineTo(463, logoY - 16);
+  ctx.lineTo(422, logoY - 16);
+  ctx.lineTo(395, logoY + 52);
+  ctx.lineTo(355, logoY + 52);
+  ctx.lineTo(382, logoY - 16);
+  ctx.lineTo(343, logoY - 16);
   ctx.closePath();
   ctx.fill();
 
-  // Stacked "ZAP / TIMING" title beside emblem
   ctx.textAlign = 'left';
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'italic 900 58px sans-serif';
-  ctx.fillText('ZAP', 455, logoY - 2);
-  ctx.fillText('TIMING', 455, logoY + 56);
+  ctx.font = `italic 900 52px ${SANS_HEAVY}`;
+  ctx.fillText('ZAP', 495, logoY - 4);
+  ctx.fillText('TIMING', 495, logoY + 48);
 
-  // Bottom footer line
   ctx.textAlign = 'center';
   ctx.fillStyle = '#94a3b8';
-  ctx.font = '700 22px monospace';
-  ctx.fillText('ZAPTIMING.VERCEL.APP  •  LIVE TELEMETRY & RESULTS', 540, 1835);
+  ctx.font = `700 21px ${SANS_CLEAN}`;
+  ctx.fillText('ZAPTIMING.VERCEL.APP   •   LIVE TELEMETRY & RESULTS', 540, 1825);
 
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/png'));
 }
@@ -243,7 +287,6 @@ export async function shareOrDownloadStoryScorecard(data: ScorecardRunData) {
   const fileName = `ZAP-Timing-Car${data.carNumber}-${(data.finalTimeMs / 1000).toFixed(3)}s.png`;
   const file = new File([blob], fileName, { type: 'image/png' });
 
-  // Use native mobile share sheet (Instagram Story / WhatsApp) if supported
   if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({
@@ -252,9 +295,7 @@ export async function shareOrDownloadStoryScorecard(data: ScorecardRunData) {
         text: `Official Pass: ${(data.finalTimeMs / 1000).toFixed(3)}s${data.trapSpeedKmh ? ` @ ${data.trapSpeedKmh} km/h` : ''} — ZAP Timing Systems`,
       });
       return;
-    } catch {
-      // Fall back to direct PNG download if user cancels share sheet
-    }
+    } catch {}
   }
 
   const url = URL.createObjectURL(blob);
