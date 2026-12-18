@@ -65,6 +65,8 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     eighthSpeed?: number;
     tQuarter?: number;
     trapSpeed?: number;
+    slopePercent?: number;
+    slopeInvalid?: boolean;
   }>({});
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -82,6 +84,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
   const greenEpochRef = useRef<number | null>(null);
   const launchTimeRef = useRef<number | null>(null);
   const launchCoordsRef = useRef<{ lat: number; lon: number } | null>(null);
+  const launchAltRef = useRef<number | null>(null);
   const prevFixRef = useRef<{ lat: number; lon: number; time: number } | null>(null);
   const stoppedSinceRef = useRef<number | null>(null);
   const t100ReachedRef = useRef<number | null>(null);
@@ -189,6 +192,8 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
         eighthSpeed: s.eighthSpeed ? `${s.eighthSpeed} km/h` : null,
         tQuarter: s.tQuarter ? `${(s.tQuarter / 1000).toFixed(3)}s` : null,
         trapSpeed: s.trapSpeed ? `${s.trapSpeed} km/h` : null,
+        slopePercent: s.slopePercent !== undefined ? `${s.slopePercent > 0 ? "+" : ""}${s.slopePercent.toFixed(2)}%` : null,
+        slopeInvalid: Boolean(s.slopeInvalid),
       },
     });
   };
@@ -203,6 +208,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     greenEpochRef.current = null;
     launchTimeRef.current = null;
     launchCoordsRef.current = null;
+    launchAltRef.current = null;
     prevFixRef.current = null;
     stoppedSinceRef.current = null;
     t100ReachedRef.current = null;
@@ -369,6 +375,7 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
 
             launchTimeRef.current = now;
             launchCoordsRef.current = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+            launchAltRef.current = typeof pos.coords.altitude === "number" ? pos.coords.altitude : null;
             splitsRef.current = { rtMs, isFoul };
             setSplits({ rtMs, isFoul });
             setRunStatus('LAUNCHED');
@@ -391,9 +398,28 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
             if (distM >= 402.34 && !nextSplits.tQuarter) {
               nextSplits.tQuarter = elapsed;
               nextSplits.trapSpeed = Number(kmh.toFixed(1));
+
+              let calcSlope = 0;
+              if (launchAltRef.current !== null && typeof pos.coords.altitude === "number") {
+                calcSlope = Number((((pos.coords.altitude - launchAltRef.current) / 402.34) * 100).toFixed(2));
+              }
+              const isDownhillInvalid = calcSlope <= -2.0;
+              nextSplits.slopePercent = calcSlope;
+              nextSplits.slopeInvalid = isDownhillInvalid;
+
               setRunStatus('COMPLETE');
               runStatusRef.current = 'COMPLETE';
-              setGpsStatus('1/4 Mile Complete — Stop to Re-Arm');
+              setGpsStatus(
+                isDownhillInvalid
+                  ? `INVALID RUN — Downhill Slope ${calcSlope.toFixed(2)}% (Exceeds -2.0% Limit)`
+                  : `1/4 Mile Complete (Slope ${calcSlope > 0 ? "+" : ""}${calcSlope.toFixed(2)}%) — Stop to Re-Arm`
+              );
+
+              const note = nextSplits.isFoul
+                ? "RED LIGHT (GPS)"
+                : isDownhillInvalid
+                ? `INVALID SLOPE (${calcSlope.toFixed(2)}%)`
+                : "GPS PERSONAL";
 
               await supabase.from('race_runs').insert([
                 {
@@ -410,7 +436,8 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
                   split_100_200_ms: nextSplits.t100_200 || null,
                   split_eighth_ms: nextSplits.tEighth || null,
                   peak_g_force: Number(peakGRef.current.toFixed(2)),
-                  status_note: nextSplits.isFoul ? 'RED LIGHT (GPS)' : 'GPS PERSONAL',
+                  slope_percent: calcSlope,
+                  status_note: note,
                   is_valid: false,
                 },
               ]);
@@ -517,6 +544,8 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
           if (dist >= 402.34 && !nextSplits.tQuarter) {
             nextSplits.tQuarter = elapsedMs;
             nextSplits.trapSpeed = Number(kmh.toFixed(1));
+            nextSplits.slopePercent = -0.35;
+            nextSplits.slopeInvalid = false;
             setRunStatus('COMPLETE');
             runStatusRef.current = 'COMPLETE';
             setSimulating(false);
@@ -667,6 +696,11 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
               <span className="text-zinc-500 block text-[10px]">1/4 Mile</span>
               <strong className="text-emerald-400">{splits.tQuarter ? `${(splits.tQuarter / 1000).toFixed(3)}s` : '—'}</strong>
               {splits.trapSpeed && <span className="block text-[10px] text-emerald-400">@ {splits.trapSpeed} km/h</span>}
+              {splits.slopePercent !== undefined && (
+                <span className={`block text-[10px] font-bold ${splits.slopeInvalid ? "text-red-400" : "text-zinc-400"}`}>
+                  Slope: {splits.slopePercent > 0 ? "+" : ""}{splits.slopePercent.toFixed(2)}% {splits.slopeInvalid ? "(INVALID)" : "(VALID)"}
+                </span>
+              )}
             </div>
           </div>
         </div>

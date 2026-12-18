@@ -341,6 +341,7 @@ export default function LiveStreamPage() {
                       <span className="text-zinc-200 block text-[9px]">1/4 Mile</span>
                       <strong className="text-white">{liveTelemetry.tQuarter || '—'}</strong>
                       {liveTelemetry.trapSpeed && <span className="block text-[10px] text-emerald-400">@ {liveTelemetry.trapSpeed}</span>}
+                      {liveTelemetry.slopePercent && <span className={`block text-[9px] font-bold ${liveTelemetry.slopeInvalid ? "text-red-400" : "text-zinc-200"}`}>Slope: {liveTelemetry.slopePercent} {liveTelemetry.slopeInvalid ? "(INVALID)" : ""}</span>}
                     </div>
                   </div>
                 </>
