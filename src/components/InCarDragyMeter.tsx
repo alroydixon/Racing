@@ -39,6 +39,8 @@ function playTone(freq: number, durationMs: number) {
 
 export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: any; onRunSaved?: () => void }) {
   const [armed, setArmed] = useState(false);
+  const [liveTrackStatus, setLiveTrackStatus] = useState<string>(driverProfile?.track_status || "paddock");
+  const isClearedForTrack = liveTrackStatus === "staging" || liveTrackStatus === "on_track";
   const [simulating, setSimulating] = useState(false);
   const [cameraLens, setCameraLens] = useState<'environment' | 'user'>('environment');
   const [treeType, setTreeType] = useState<'SPORTSMAN' | 'PRO' | 'TRACK_SYNC'>('SPORTSMAN');
@@ -100,6 +102,30 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     treeTimersRef.current.forEach((t) => clearTimeout(t));
     treeTimersRef.current = [];
   };
+
+  useEffect(() => {
+    setLiveTrackStatus(driverProfile?.track_status || "paddock");
+    if (!driverProfile?.id) return;
+
+    const statusSub = supabase
+      .channel(`driver-staging-gate-${driverProfile.id}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "race_entries", filter: `id=eq.${driverProfile.id}` },
+        (payload) => {
+          const nextStatus = payload.new?.track_status || "paddock";
+          setLiveTrackStatus(nextStatus);
+          if (nextStatus !== "staging" && nextStatus !== "on_track") {
+            disarmMeter();
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(statusSub);
+    };
+  }, [driverProfile?.id, driverProfile?.track_status]);
 
   useEffect(() => {
     const ch = supabase.channel('zap-live-track-stream');
@@ -191,6 +217,10 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
   };
 
   const armCameraAndSensors = async () => {
+    if (!isClearedForTrack) {
+      setGpsStatus("Locked — Race Control must place your car in STAGING or ON TRACK first.");
+      return;
+    }
     setArmed(true);
     resetToStandby();
     geocodedOnceRef.current = false;
@@ -527,15 +557,21 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!armed ? (
-            <>
-              <select value={cameraLens} onChange={(e) => setCameraLens(e.target.value as 'environment' | 'user')} className="bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold">
-                <option value="environment">Windscreen Cam (Rear)</option>
-                <option value="user">Driver Cockpit Cam (Front)</option>
-              </select>
-              <button type="button" onClick={armCameraAndSensors} className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-black uppercase tracking-wider transition">
-                1. Arm Cam & GPS
-              </button>
-            </>
+            isClearedForTrack ? (
+              <>
+                <select value={cameraLens} onChange={(e) => setCameraLens(e.target.value as 'environment' | 'user')} className="bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold">
+                  <option value="environment">Windscreen Cam (Rear)</option>
+                  <option value="user">Driver Cockpit Cam (Front)</option>
+                </select>
+                <button type="button" onClick={armCameraAndSensors} className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-black uppercase tracking-wider transition">
+                  1. Arm Cam & GPS
+                </button>
+              </>
+            ) : (
+              <span className="px-3.5 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-bold text-amber-400">
+                Status: {liveTrackStatus.toUpperCase()} — Awaiting Race Control Staging Call
+              </span>
+            )
           ) : (
             <>
               <select value={treeType} onChange={(e) => setTreeType(e.target.value as 'SPORTSMAN' | 'PRO' | 'TRACK_SYNC')} className="bg-zinc-950 border border-zinc-700 rounded-xl px-2.5 py-2 text-xs font-bold">
