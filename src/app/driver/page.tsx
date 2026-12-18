@@ -620,31 +620,41 @@ export default function DriverPortalPage() {
         </div>
 
         {garageMsg && (
-          <div className="p-3 rounded-xl bg-emerald-950 border border-emerald-500/60 text-emerald-300 text-xs font-semibold">
-            {garageMsg}
-          </div>
-        )}
-
-        {/* Self-Service Vehicle & Profile Photo Editor */}
-        {editingGarage && (
-          <form
-            onSubmit={handleGarageSave}
-            className="pt-5 border-t border-zinc-800 space-y-4"
-          >
-            <h2 className="text-sm font-black uppercase text-red-400">
-              Update Vehicle Specs & Profile Photo (Class Updates Automatically)
-            </h2>
-
-            <div className="grid sm:grid-cols-2 gap-4">
+          <div className="space-y-3">
               <div>
-                <label className="block text-xs text-zinc-400 mb-1">Profile Photo</label>
+                <label className="block text-xs font-bold uppercase text-zinc-400 mb-1">Driver Profile Photo</label>
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs text-zinc-300"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setAvatarFile(f);
+                    if (f) setAvatarPreview(URL.createObjectURL(f));
+                  }}
+                  className="w-full text-xs text-zinc-400 bg-zinc-950 border border-zinc-700 rounded-xl p-2"
                 />
+                {avatarPreview && (
+                  <img src={avatarPreview} alt="Avatar Preview" className="mt-2 w-14 h-14 rounded-full object-cover border border-zinc-700" />
+                )}
               </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-400 mb-1">Race Car Photo</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setCarPhotoFile(f);
+                    if (f) setCarPhotoPreview(URL.createObjectURL(f));
+                  }}
+                  className="w-full text-xs text-zinc-400 bg-zinc-950 border border-zinc-700 rounded-xl p-2"
+                />
+                {carPhotoPreview && (
+                  <img src={carPhotoPreview} alt="Car Preview" className="mt-2 w-28 h-16 rounded-lg object-cover border border-zinc-700" />
+                )}
+              </div>
+            </div>
               <div>
                 <label className="block text-xs text-zinc-400 mb-1">Phone Number</label>
                 <input
