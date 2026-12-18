@@ -282,58 +282,103 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
     if (!video || video.readyState < 2) return null;
     try {
       const snapCanvas = document.createElement('canvas');
-      const w = 800;
-      const h = 450;
+      const w = 960;
+      const h = 540;
       snapCanvas.width = w;
       snapCanvas.height = h;
       const ctx = snapCanvas.getContext('2d');
       if (!ctx) return null;
 
+      // 1. Cinematic GT-style contrast & saturation boost on camera frame
+      ctx.save();
+      ctx.filter = 'contrast(1.14) saturate(1.22) brightness(1.02)';
       ctx.drawImage(video, 0, 0, w, h);
+      ctx.restore();
 
-      // Highlight the triggered lane half if in 2-Lane Split mode
+      // 2. Subtle horizontal speed-motion streaks across background
+      ctx.save();
+      ctx.globalAlpha = 0.08;
+      ctx.drawImage(video, -18, 0, w + 36, h);
+      ctx.restore();
+
+      // 3. Dim inactive lane if in 2-Lane Split mode
       if (params.isDual) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
         if (params.targetLane === 1) {
-          ctx.fillRect(0, Math.round((h - 78) / 2), w, Math.round((h - 78) / 2));
+          ctx.fillRect(0, Math.round(h / 2), w, Math.round(h / 2));
         } else {
-          ctx.fillRect(0, 0, w, Math.round((h - 78) / 2));
+          ctx.fillRect(0, 0, w, Math.round(h / 2));
         }
       }
 
-      // Vertical finish laser line
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.9)';
-      ctx.fillRect(Math.round(w * 0.7) - 2, 0, 4, h - 78);
+      // 4. Studio radial vignette for console-replay depth
+      const vignette = ctx.createRadialGradient(w / 2, h / 2, w * 0.28, w / 2, h / 2, w * 0.72);
+      vignette.addColorStop(0, 'rgba(0,0,0,0)');
+      vignette.addColorStop(1, 'rgba(0,0,0,0.58)');
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, w, h);
 
-      // Top-left badge
-      ctx.fillStyle = 'rgba(9, 9, 11, 0.88)';
-      ctx.fillRect(16, 16, 290, 32);
+      // 5. Glowing emerald/gold finish laser beam line
+      const laserX = Math.round(w * 0.7);
+      const laserGrad = ctx.createLinearGradient(laserX - 12, 0, laserX + 12, 0);
+      laserGrad.addColorStop(0, 'rgba(16, 185, 129, 0)');
+      laserGrad.addColorStop(0.5, 'rgba(52, 211, 153, 0.85)');
+      laserGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+      ctx.fillStyle = laserGrad;
+      ctx.fillRect(laserX - 12, 0, 24, h);
+
+      // 6. GT-Style Top Broadcast Header Bar
+      ctx.fillStyle = 'rgba(10, 12, 16, 0.78)';
+      ctx.fillRect(24, 22, 340, 34);
       ctx.fillStyle = '#ef4444';
-      ctx.font = '900 13px sans-serif';
-      ctx.fillText(`ZAP TIMING • LANE ${params.targetLane} FINISH`, 26, 37);
+      ctx.fillRect(24, 22, 5, 34);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 13px sans-serif';
+      ctx.fillText('ZAP TIMING // PHOTO FINISH REPLAY', 38, 44);
 
-      // Bottom telemetry bar
-      ctx.fillStyle = 'rgba(9, 9, 11, 0.94)';
-      ctx.fillRect(0, h - 78, w, 78);
-      ctx.fillStyle = params.targetLane === 1 ? '#dc2626' : '#f59e0b';
-      ctx.fillRect(0, h - 78, 8, 78);
+      ctx.fillStyle = 'rgba(10, 12, 16, 0.78)';
+      ctx.fillRect(w - 170, 22, 146, 34);
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '900 13px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`LANE ${params.targetLane} OFFICIAL`, w - 97, 44);
+      ctx.textAlign = 'left';
 
+      // 7. GT-Style Lower-Third Translucent Telemetry HUD
+      const hudY = h - 104;
+      const hudH = 82;
+      const hudGrad = ctx.createLinearGradient(24, hudY, w - 24, hudY);
+      hudGrad.addColorStop(0, 'rgba(9, 11, 15, 0.90)');
+      hudGrad.addColorStop(0.65, 'rgba(15, 18, 24, 0.82)');
+      hudGrad.addColorStop(1, 'rgba(9, 11, 15, 0.92)');
+      ctx.fillStyle = hudGrad;
+      ctx.fillRect(24, hudY, w - 48, hudH);
+
+      // Sleek top metallic hairline & left gold/red accent bar
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.fillRect(24, hudY, w - 48, 1.5);
+      ctx.fillStyle = params.statusNote === 'OK' ? '#fbbf24' : '#ef4444';
+      ctx.fillRect(24, hudY, 6, hudH);
+
+      // Driver Name & Car Specs (Clean GT uppercase tracking)
       ctx.fillStyle = '#ffffff';
-      ctx.font = '900 20px sans-serif';
-      ctx.fillText(params.driverLabel, 22, h - 44);
+      ctx.font = 'italic 900 24px sans-serif';
+      ctx.fillText(params.driverLabel.toUpperCase(), 44, hudY + 36);
 
-      ctx.fillStyle = '#a1a1aa';
-      ctx.font = '600 13px sans-serif';
-      ctx.fillText(`LANE ${params.targetLane}  •  ${params.carLabel}  •  ${params.dateStr}  •  RT: ${params.rtSec}s`, 22, h - 18);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '700 13px monospace';
+      ctx.fillText(`${params.carLabel.toUpperCase()}   |   RT +${params.rtSec}S   |   ${params.dateStr}`, 44, hudY + 62);
 
+      // Official Elapsed Time & Trap Speed on Right
       ctx.textAlign = 'right';
       ctx.fillStyle = params.statusNote === 'OK' ? '#34d399' : '#f87171';
-      ctx.font = '900 28px monospace';
-      ctx.fillText(`${params.elapsedSec}s`, w - 20, h - 40);
+      ctx.font = 'italic 900 34px monospace';
+      ctx.fillText(`${params.elapsedSec}s`, w - 44, hudY + 39);
 
       ctx.fillStyle = '#fbbf24';
       ctx.font = '800 14px monospace';
-      ctx.fillText(`${params.speedKmh} km/h  [${params.statusNote}]`, w - 20, h - 17);
+      ctx.fillText(`${params.speedKmh} KM/H   [${params.statusNote}]`, w - 44, hudY + 63);
+      ctx.textAlign = 'left';
 
       const dataUrl = snapCanvas.toDataURL('image/jpeg', 0.72);
       const blob: Blob | null = await new Promise((resolve) => snapCanvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82));
