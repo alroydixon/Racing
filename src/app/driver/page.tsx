@@ -738,6 +738,16 @@ export default function DriverPortalPage() {
 
       <InCarDragyMeter driverProfile={driverProfile} onRunSaved={() => sessionUser && loadDriverData(sessionUser)} />
 
+      {driverProfile?.car_photo_url && (
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
+          <img
+            src={driverProfile.car_photo_url}
+            alt={`#${driverProfile.permanent_number} ${driverProfile.car_make} ${driverProfile.car_model}`}
+            className="w-full max-h-64 object-cover"
+          />
+        </div>
+      )}
+
       {/* Personal Career Progress KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
