@@ -902,54 +902,54 @@ export default function DriverPortalPage() {
                   <table className="w-full text-sm">
                     <thead className="bg-zinc-900 text-zinc-400 uppercase text-xs">
                       <tr>
-                        <th className="py-3 px-4 text-left">Metric</th>
-                        <th className="py-3 px-4 text-right text-red-400">
+                        <th className="py-2.5 px-2.5 sm:px-4 text-left">Metric</th>
+                        <th className="py-2.5 px-2.5 sm:px-4 text-right text-red-400">
                           #{driverProfile.permanent_number} (You)
                         </th>
-                        <th className="py-3 px-4 text-right text-amber-400">
+                        <th className="py-2.5 px-2.5 sm:px-4 text-right text-amber-400">
                           #{selectedRival.permanent_number} (Rival)
                         </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-800 font-mono">
                       <tr>
-                        <td className="py-3 px-4 font-sans font-semibold text-zinc-300">Best Elapsed Time</td>
-                        <td className="py-3 px-4 text-right font-bold text-emerald-400">
+                        <td className="py-2.5 px-2.5 sm:px-4 font-sans font-semibold text-zinc-300">Best Elapsed Time</td>
+                        <td className="py-2.5 px-2.5 sm:px-4 text-right font-bold text-emerald-400">
                           {myEventBestMs ? `${(myEventBestMs / 1000).toFixed(3)}s` : '—'}
                         </td>
-                        <td className="py-3 px-4 text-right font-bold">
+                        <td className="py-2.5 px-2.5 sm:px-4 text-right font-bold">
                           {rivalEventBestMs ? `${(rivalEventBestMs / 1000).toFixed(3)}s` : '—'}
                         </td>
                       </tr>
                       <tr>
-                        <td className="py-3 px-4 font-sans font-semibold text-zinc-300">Top Trap Speed</td>
-                        <td className="py-3 px-4 text-right font-bold">
+                        <td className="py-2.5 px-2.5 sm:px-4 font-sans font-semibold text-zinc-300">Top Trap Speed</td>
+                        <td className="py-2.5 px-2.5 sm:px-4 text-right font-bold">
                           {myEventTopSpeed ? `${myEventTopSpeed} km/h` : '—'}
                         </td>
-                        <td className="py-3 px-4 text-right font-bold">
+                        <td className="py-2.5 px-2.5 sm:px-4 text-right font-bold">
                           {rivalEventTopSpeed ? `${rivalEventTopSpeed} km/h` : '—'}
                         </td>
                       </tr>
                       <tr>
-                        <td className="py-3 px-4 font-sans font-semibold text-zinc-300">Best Reaction Time</td>
-                        <td className="py-3 px-4 text-right">
+                        <td className="py-2.5 px-2.5 sm:px-4 font-sans font-semibold text-zinc-300">Best Reaction Time</td>
+                        <td className="py-2.5 px-2.5 sm:px-4 text-right">
                           {myEventBestRt !== null && myEventBestRt < 9999
                             ? `${(myEventBestRt / 1000).toFixed(3)}s`
                             : '—'}
                         </td>
-                        <td className="py-3 px-4 text-right">
+                        <td className="py-2.5 px-2.5 sm:px-4 text-right">
                           {rivalEventBestRt !== null && rivalEventBestRt < 9999
                             ? `${(rivalEventBestRt / 1000).toFixed(3)}s`
                             : '—'}
                         </td>
                       </tr>
                       <tr>
-                        <td className="py-3 px-4 font-sans font-semibold text-zinc-300">Valid Passes</td>
-                        <td className="py-3 px-4 text-right">{myValidAtEvent.length}</td>
-                        <td className="py-3 px-4 text-right">{rivalValidRuns.length}</td>
+                        <td className="py-2.5 px-2.5 sm:px-4 font-sans font-semibold text-zinc-300">Valid Passes</td>
+                        <td className="py-2.5 px-2.5 sm:px-4 text-right">{myValidAtEvent.length}</td>
+                        <td className="py-2.5 px-2.5 sm:px-4 text-right">{rivalValidRuns.length}</td>
                       </tr>
                     </tbody>
-                  </table>
+                  </table></div>
                 </div>
               </div>
             ) : null}
@@ -964,27 +964,27 @@ export default function DriverPortalPage() {
                 {myRunsAtSelectedEvent.length} pass(es) recorded
               </span>
             </div>
-            <table className="w-full text-left text-sm">
+            <div className="overflow-x-auto w-full"><table className="w-full text-left text-xs sm:text-sm">
               <thead className="bg-zinc-950 text-zinc-400 uppercase text-xs">
                 <tr>
-                  <th className="py-3 px-4">Pass #</th>
-                  <th className="py-3 px-4">Reaction</th>
-                  <th className="py-3 px-4">Trap Speed</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Final Time</th>
+                  <th className="py-2.5 px-2.5 sm:px-4">Pass #</th>
+                  <th className="py-2.5 px-2.5 sm:px-4">Reaction</th>
+                  <th className="py-2.5 px-2.5 sm:px-4">Trap Speed</th>
+                  <th className="py-2.5 px-2.5 sm:px-4">Status</th>
+                  <th className="py-2.5 px-2.5 sm:px-4 text-right">Final Time</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800">
                 {[...myRunsAtSelectedEvent].reverse().map((run, idx) => (
                   <tr key={run.id}>
-                    <td className="py-3 px-4 font-bold">Pass {idx + 1}</td>
-                    <td className="py-3 px-4 font-mono text-zinc-400">
+                    <td className="py-2.5 px-2.5 sm:px-4 font-bold">Pass {idx + 1}</td>
+                    <td className="py-2.5 px-2.5 sm:px-4 font-mono text-zinc-400">
                       {(run.reaction_time_ms / 1000).toFixed(3)}s
                     </td>
-                    <td className="py-3 px-4 font-mono text-zinc-300">
+                    <td className="py-2.5 px-2.5 sm:px-4 font-mono text-zinc-300">
                       {run.trap_speed_kmh ? `${run.trap_speed_kmh} km/h` : '—'}
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-2.5 sm:px-4">
                       <span
                         className={`px-2 py-0.5 rounded text-[11px] font-black uppercase ${
                           run.is_valid
@@ -995,7 +995,7 @@ export default function DriverPortalPage() {
                         {run.status_note || (run.is_valid ? 'OK' : 'INVALID')}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-right font-mono font-bold text-emerald-400">
+                    <td className="py-2.5 px-2.5 sm:px-4 text-right font-mono font-bold text-emerald-400">
                       {(run.final_time_ms / 1000).toFixed(3)}s
                     </td>
                   </tr>

@@ -4,34 +4,37 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'ZAP Timing Systems | Motor Racing Timing & Live Results',
-  description: 'Unified driver registration, staging display, driver portal, and live class podiums',
+  description: 'Professional drag racing & sprint timing, optical gates, live telemetry, and driver portal.',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
-    <html lang="en">
-      <body className="bg-zinc-950 text-zinc-100 min-h-screen antialiased">
-        <nav className="border-b border-zinc-800 bg-zinc-900/95 backdrop-blur sticky top-0 z-50">
-          <div className="max-w-7xl mx-auto px-4 py-3 sm:h-16 sm:py-0 flex flex-col sm:flex-row items-center justify-between gap-2.5">
-            <Link
-              href="/"
-              className="font-black tracking-wider text-lg sm:text-xl text-red-500 whitespace-nowrap"
-            >
-              ZAP <span className="text-white">TIMING SYSTEMS</span>
+    <html lang="en" className="dark">
+      <body className="bg-zinc-950 text-zinc-100 min-h-screen antialiased selection:bg-red-600 selection:text-white overflow-x-hidden">
+        <header className="sticky top-0 z-50 bg-zinc-950/95 backdrop-blur border-b border-zinc-800">
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-col lg:flex-row items-center justify-between gap-2.5">
+            <Link href="/" className="text-lg sm:text-xl font-black tracking-wider uppercase text-red-500 text-center">
+              ZAP TIMING SYSTEMS
             </Link>
-            <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-3 sm:gap-5 text-xs sm:text-sm font-bold whitespace-nowrap overflow-x-auto">
-              <Link href="/register" className="hover:text-red-400 transition">Entry Form</Link>
-              <Link href="/driver" className="text-amber-400 hover:text-amber-300 transition">Driver Portal</Link>
+            <nav className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs sm:text-sm font-bold">
+              <Link href="/" className="hover:text-red-400 transition">Entry Form</Link>
+              <Link href="/driver" className="text-red-400 hover:text-red-300 transition">Driver Portal</Link>
               <Link href="/optical-gate" className="text-amber-400 hover:text-amber-300 transition">Optical Gate</Link>
               <Link href="/gate-monitor" className="text-sky-400 hover:text-sky-300 transition">Gate Monitor</Link>
               <Link href="/staging" className="hover:text-red-400 transition">Staging</Link>
-              <Link href="/control" className="hover:text-red-400 transition">Race Control</Link>
               <Link href="/stream" className="text-emerald-400 hover:text-emerald-300 transition">Live Stream</Link>
-              <Link href="/live" className="text-red-400 hover:text-red-300 transition">Live Results</Link>
-            </div>
+              <Link href="/live" className="hover:text-red-400 transition">Live Results</Link>
+              <Link href="/control" className="hover:text-red-400 transition">Race Control</Link>
+            </nav>
           </div>
-        </nav>
-        <main className="max-w-7xl mx-auto px-4 py-6 sm:py-8">{children}</main>
+        </header>
+        <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5 sm:py-8">
+          {children}
+        </main>
       </body>
     </html>
   );
