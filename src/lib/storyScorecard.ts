@@ -56,8 +56,8 @@ export async function generateStoryScorecardBlob(data: ScorecardRunData): Promis
   ctx.fillRect(0, 0, w, h);
 
   const leftGrad = ctx.createLinearGradient(0, 0, 540, h);
-  leftGrad.addColorStop(0, '#2e180b');
-  leftGrad.addColorStop(0.45, '#190f09');
+  leftGrad.addColorStop(0, '#3d0b16');
+  leftGrad.addColorStop(0.45, '#21060c');
   leftGrad.addColorStop(1, '#07080c');
   ctx.fillStyle = leftGrad;
   ctx.fillRect(0, 0, 540, h);
@@ -211,8 +211,6 @@ export async function generateStoryScorecardBlob(data: ScorecardRunData): Promis
   ctx.stroke();
 
   const valid = data.isValid !== false;
-  ctx.fillStyle = valid ? '#10b981' : '#ef4444';
-  ctx.fillRect(cardX + 36, cardY, cardW - 72, 5);
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = `800 20px ${SANS_CLEAN}`;
@@ -221,10 +219,10 @@ export async function generateStoryScorecardBlob(data: ScorecardRunData): Promis
   const elapsedSec = (data.finalTimeMs / 1000).toFixed(3);
   ctx.save();
   ctx.font = `italic 900 142px ${SANS_HEAVY}`;
-  ctx.shadowColor = valid ? "rgba(132, 204, 22, 0.95)" : "rgba(239, 68, 68, 0.9)";
-  ctx.shadowBlur = 28;
+  ctx.shadowColor = valid ? "rgba(56, 189, 248, 0.95)" : "rgba(239, 68, 68, 0.9)";
+  ctx.shadowBlur = 30;
   ctx.lineWidth = 8;
-  ctx.strokeStyle = valid ? "#84cc16" : "#ef4444";
+  ctx.strokeStyle = valid ? "#38bdf8" : "#ef4444";
   ctx.strokeText(`${elapsedSec}s`, 540, cardY + 182);
   ctx.shadowBlur = 0;
   ctx.fillStyle = "#ffffff";
@@ -328,10 +326,7 @@ export async function generateStoryScorecardBlob(data: ScorecardRunData): Promis
   ctx.fillText('ZAP', 495, logoY - 4);
   ctx.fillText('TIMING', 495, logoY + 48);
 
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = `700 21px ${SANS_CLEAN}`;
-  ctx.fillText('ZAPTIMING.VERCEL.APP   •   LIVE TELEMETRY & RESULTS', 540, 1825);
+
 
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/png'));
 }
