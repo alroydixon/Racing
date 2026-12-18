@@ -26,83 +26,6 @@ function loadImageCors(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function extractCarCutoutCanvas(img: HTMLImageElement): HTMLCanvasElement {
-  const maxW = 900;
-  const scale = Math.min(1, maxW / img.width);
-  const w = Math.round(img.width * scale);
-  const h = Math.round(img.height * scale);
-
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext("2d");
-  if (!ctx) return c;
-
-  ctx.drawImage(img, 0, 0, w, h);
-  const imgData = ctx.getImageData(0, 0, w, h);
-  const d = imgData.data;
-
-  const visited = new Uint8Array(w * h);
-  const queue = new Int32Array(w * h);
-  let head = 0;
-  let tail = 0;
-
-  const pushIfValid = (x: number, y: number) => {
-    if (x < 0 || x >= w || y < 0 || y >= h) return;
-    const idx = y * w + x;
-    if (!visited[idx]) {
-      visited[idx] = 1;
-      queue[tail++] = idx;
-    }
-  };
-
-  for (let x = 0; x < w; x++) {
-    pushIfValid(x, 0);
-    pushIfValid(x, 1);
-  }
-  for (let y = 0; y < Math.round(h * 0.68); y++) {
-    pushIfValid(0, y);
-    pushIfValid(w - 1, y);
-  }
-
-  const colorDist = (i1: number, i2: number) => {
-    const dr = d[i1] - d[i2];
-    const dg = d[i1 + 1] - d[i2 + 1];
-    const db = d[i1 + 2] - d[i2 + 2];
-    return Math.sqrt(dr * dr + dg * dg + db * db);
-  };
-
-  while (head < tail) {
-    const idx = queue[head++];
-    const x = idx % w;
-    const y = (idx - x) / w;
-    const p1 = idx * 4;
-    d[p1 + 3] = 0;
-
-    for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
-      if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-      const nIdx = ny * w + nx;
-      if (visited[nIdx]) continue;
-      if (colorDist(p1, nIdx * 4) < 34) {
-        visited[nIdx] = 1;
-        queue[tail++] = nIdx;
-      }
-    }
-  }
-
-  const fadeStartY = Math.round(h * 0.78);
-  for (let y = fadeStartY; y < h; y++) {
-    const alphaMult = Math.max(0, 1 - (y - fadeStartY) / (h - fadeStartY));
-    for (let x = 0; x < w; x++) {
-      const p = (y * w + x) * 4 + 3;
-      d[p] = Math.round(d[p] * alphaMult);
-    }
-  }
-
-  ctx.putImageData(imgData, 0, 0);
-  return c;
-}
-
 function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -183,28 +106,43 @@ export async function generateStoryScorecardBlob(data: ScorecardRunData): Promis
 
   const carImg = data.carPhotoUrl ? await loadImageCors(data.carPhotoUrl) : null;
   if (carImg) {
-    const cutout = extractCarCutoutCanvas(carImg);
-    const targetCarW = 880;
-    const targetCarH = Math.round((cutout.height / cutout.width) * targetCarW);
-    const carX = 165;
-    const carY = 855 - targetCarH;
-
-    const groundShadow = ctx.createRadialGradient(585, 835, 40, 585, 835, 390);
-    groundShadow.addColorStop(0, "rgba(0, 0, 0, 0.85)");
-    groundShadow.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = groundShadow;
-    ctx.fillRect(180, 785, 810, 95);
+    const frameX = 230;
+    const frameY = 345;
+    const frameW = 770;
+    const frameH = 490;
 
     ctx.save();
-    ctx.filter = "contrast(1.12) saturate(1.18)";
-    ctx.drawImage(cutout, carX, carY, targetCarW, targetCarH);
+    drawRoundedRect(ctx, frameX, frameY, frameW, frameH, 28);
+    ctx.clip();
+
+    const scale = Math.max(frameW / carImg.width, frameH / carImg.height);
+    const cw = carImg.width * scale;
+    const ch = carImg.height * scale;
+    ctx.filter = "contrast(1.10) saturate(1.15)";
+    ctx.drawImage(carImg, frameX + (frameW - cw) / 2, frameY + (frameH - ch) / 2, cw, ch);
+    ctx.filter = "none";
+
+    // Subtle dark bottom gradient inside car card for depth
+    const grad = ctx.createLinearGradient(0, frameY + frameH - 120, 0, frameY + frameH);
+    grad.addColorStop(0, "rgba(0,0,0,0)");
+    grad.addColorStop(1, "rgba(6,8,13,0.75)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(frameX, frameY + frameH - 120, frameW, 120);
+    ctx.restore();
+
+    // Crisp metallic border around car showcase
+    ctx.save();
+    drawRoundedRect(ctx, frameX, frameY, frameW, frameH, 28);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
     ctx.restore();
   }
 
   const avatarImg = data.avatarUrl ? await loadImageCors(data.avatarUrl) : null;
-  const avX = 235;
-  const avY = 395;
-  const avR = 148;
+  const avX = 215;
+  const avY = 375;
+  const avR = 135;
 
   if (avatarImg) {
     ctx.save();
@@ -220,9 +158,9 @@ export async function generateStoryScorecardBlob(data: ScorecardRunData): Promis
     ctx.restore();
 
     ctx.save();
-    ctx.shadowColor = "rgba(59, 130, 246, 0.65)";
+    ctx.shadowColor = "rgba(59, 130, 246, 0.7)";
     ctx.shadowBlur = 20;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(avX, avY, avR, 0, Math.PI * 2);
