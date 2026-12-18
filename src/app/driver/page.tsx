@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { DriverAvatar } from '@/components/DriverAvatar';
-import { shareOrDownloadStoryScorecard } from '@/lib/storyScorecard';
+import { shareOrDownloadStoryScorecard, shareScorecardToWhatsApp } from '@/lib/storyScorecard';
 import { InCarDragyMeter } from '@/components/InCarDragyMeter';
 
 export default function DriverPortalPage() {

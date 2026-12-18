@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { DriverAvatar } from '@/components/DriverAvatar';
-import { shareOrDownloadStoryScorecard } from '@/lib/storyScorecard';
+import { shareOrDownloadStoryScorecard, shareScorecardToWhatsApp } from '@/lib/storyScorecard';
 
 function computeTodaySast() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date());
@@ -168,30 +168,23 @@ export default function LiveResultsPage() {
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={generatingId === driver.run_id}
-                      onClick={() =>
-                        shareOrDownloadStoryScorecard({
-                          driverName: driver.full_name,
-                          carNumber: driver.permanent_number,
-                          carMakeModel: driver.vehicle,
-                          drivetrain: driver.drivetrain,
-                          className: driver.class_name,
-                          avatarUrl: driver.avatar_url,
-                          eventName: driver.event_name,
-                          eventDate: driver.event_date,
-                          finalTimeMs: driver.final_time_ms,
-                          reactionTimeMs: driver.reaction_time_ms,
-                          trapSpeedKmh: driver.trap_speed_kmh,
-                          statusNote: medals[idx],
-                          isValid: true,
-                        })
-                      }
-                      className="w-full py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-red-600 hover:opacity-90 text-xs font-black uppercase tracking-wider transition"
-                    >
-                      {generatingId === driver.run_id ? 'Creating Poster...' : 'Share Story Scorecard (PNG)'}
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={generatingId === driver.run_id}
+                        onClick={() => shareOrDownloadStoryScorecard({ driverName: driver.full_name, carNumber: driver.permanent_number, carMakeModel: driver.vehicle, drivetrain: driver.drivetrain, className: driver.class_name, avatarUrl: driver.avatar_url, eventName: driver.event_name, eventDate: driver.event_date, finalTimeMs: driver.final_time_ms, reactionTimeMs: driver.reaction_time_ms, trapSpeedKmh: driver.trap_speed_kmh, statusNote: medals[idx], isValid: true })}
+                        className="py-2.5 px-2 rounded-xl bg-gradient-to-r from-blue-600 to-red-600 hover:opacity-90 text-[11px] font-black uppercase tracking-wider transition"
+                      >
+                        {generatingId === driver.run_id ? 'Creating...' : 'Story PNG'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => shareScorecardToWhatsApp({ driverName: driver.full_name, carNumber: driver.permanent_number, carMakeModel: driver.vehicle, drivetrain: driver.drivetrain, className: driver.class_name, avatarUrl: driver.avatar_url, eventName: driver.event_name, eventDate: driver.event_date, finalTimeMs: driver.final_time_ms, reactionTimeMs: driver.reaction_time_ms, trapSpeedKmh: driver.trap_speed_kmh, statusNote: medals[idx], isValid: true })}
+                        className="py-2.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-[11px] font-black uppercase tracking-wider transition"
+                      >
+                        WhatsApp
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -227,9 +220,16 @@ export default function LiveResultsPage() {
                     type="button"
                     disabled={generatingId === run.id}
                     onClick={() => handleShareRun(run)}
-                    className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[11px] font-black uppercase text-amber-400 transition"
+                    className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[11px] font-black uppercase text-amber-400 transition"
                   >
                     {generatingId === run.id ? '...' : 'Story Card'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => shareScorecardToWhatsApp({ driverName: run.race_entries?.full_name || 'Driver', carNumber: run.race_entries?.permanent_number || '0', carMakeModel: `${run.race_entries?.car_make || ''} ${run.race_entries?.car_model || ''}`.trim(), drivetrain: run.race_entries?.drivetrain, className: run.race_entries?.racing_classes?.name, avatarUrl: run.race_entries?.avatar_url, eventName: run.event_name, eventDate: run.event_date, finalTimeMs: run.final_time_ms, reactionTimeMs: run.reaction_time_ms, trapSpeedKmh: run.trap_speed_kmh, statusNote: run.status_note, isValid: run.is_valid, trackLocation: run.track_location })}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-black uppercase text-white transition"
+                  >
+                    WhatsApp
                   </button>
                 </div>
               </div>

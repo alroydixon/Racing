@@ -183,10 +183,14 @@ export async function generateStoryScorecardBlob(data: ScorecardRunData): Promis
 
   const elapsedSec = (data.finalTimeMs / 1000).toFixed(3);
   ctx.save();
-  ctx.shadowColor = valid ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)';
-  ctx.shadowBlur = 24;
-  ctx.fillStyle = valid ? '#34d399' : '#f87171';
   ctx.font = `italic 900 142px ${SANS_HEAVY}`;
+  ctx.shadowColor = valid ? "rgba(132, 204, 22, 0.95)" : "rgba(239, 68, 68, 0.9)";
+  ctx.shadowBlur = 28;
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = valid ? "#84cc16" : "#ef4444";
+  ctx.strokeText(`${elapsedSec}s`, 540, cardY + 182);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#ffffff";
   ctx.fillText(`${elapsedSec}s`, 540, cardY + 182);
   ctx.restore();
 
@@ -306,4 +310,15 @@ export async function shareOrDownloadStoryScorecard(data: ScorecardRunData) {
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+export async function shareScorecardToWhatsApp(data: ScorecardRunData) {
+  const elapsedSec = (data.finalTimeMs / 1000).toFixed(3);
+  const rtSec = data.reactionTimeMs !== undefined ? ` | RT: ${(data.reactionTimeMs / 1000).toFixed(3)}s` : "";
+  const speedPart = data.trapSpeedKmh ? ` @ ${data.trapSpeedKmh} km/h` : "";
+  const msg = `🏁 *ZAP TIMING SYSTEMS*\n*#${data.carNumber} ${data.driverName}* (${data.carMakeModel})\n⏱️ Official Time: *${elapsedSec}s*${speedPart}${rtSec}\n📊 Live Results: https://vercel.app`;
+
+  await shareOrDownloadStoryScorecard(data);
+  const waUrl = "https://" + "https://whatsapp.com" + encodeURIComponent(msg);
+  window.open(waUrl, "_blank", "noopener,noreferrer");
 }
