@@ -26,6 +26,83 @@ function loadImageCors(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
+function extractCarCutoutCanvas(img: HTMLImageElement): HTMLCanvasElement {
+  const maxW = 900;
+  const scale = Math.min(1, maxW / img.width);
+  const w = Math.round(img.width * scale);
+  const h = Math.round(img.height * scale);
+
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+  if (!ctx) return c;
+
+  ctx.drawImage(img, 0, 0, w, h);
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+
+  const visited = new Uint8Array(w * h);
+  const queue = new Int32Array(w * h);
+  let head = 0;
+  let tail = 0;
+
+  const pushIfValid = (x: number, y: number) => {
+    if (x < 0 || x >= w || y < 0 || y >= h) return;
+    const idx = y * w + x;
+    if (!visited[idx]) {
+      visited[idx] = 1;
+      queue[tail++] = idx;
+    }
+  };
+
+  for (let x = 0; x < w; x++) {
+    pushIfValid(x, 0);
+    pushIfValid(x, 1);
+  }
+  for (let y = 0; y < Math.round(h * 0.68); y++) {
+    pushIfValid(0, y);
+    pushIfValid(w - 1, y);
+  }
+
+  const colorDist = (i1: number, i2: number) => {
+    const dr = d[i1] - d[i2];
+    const dg = d[i1 + 1] - d[i2 + 1];
+    const db = d[i1 + 2] - d[i2 + 2];
+    return Math.sqrt(dr * dr + dg * dg + db * db);
+  };
+
+  while (head < tail) {
+    const idx = queue[head++];
+    const x = idx % w;
+    const y = (idx - x) / w;
+    const p1 = idx * 4;
+    d[p1 + 3] = 0;
+
+    for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+      if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+      const nIdx = ny * w + nx;
+      if (visited[nIdx]) continue;
+      if (colorDist(p1, nIdx * 4) < 34) {
+        visited[nIdx] = 1;
+        queue[tail++] = nIdx;
+      }
+    }
+  }
+
+  const fadeStartY = Math.round(h * 0.78);
+  for (let y = fadeStartY; y < h; y++) {
+    const alphaMult = Math.max(0, 1 - (y - fadeStartY) / (h - fadeStartY));
+    for (let x = 0; x < w; x++) {
+      const p = (y * w + x) * 4 + 3;
+      d[p] = Math.round(d[p] * alphaMult);
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return c;
+}
+
 function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -106,50 +183,60 @@ export async function generateStoryScorecardBlob(data: ScorecardRunData): Promis
 
   const carImg = data.carPhotoUrl ? await loadImageCors(data.carPhotoUrl) : null;
   if (carImg) {
+    const cutout = extractCarCutoutCanvas(carImg);
+    const targetCarW = 880;
+    const targetCarH = Math.round((cutout.height / cutout.width) * targetCarW);
+    const carX = 165;
+    const carY = 855 - targetCarH;
+
+    const groundShadow = ctx.createRadialGradient(585, 835, 40, 585, 835, 390);
+    groundShadow.addColorStop(0, "rgba(0, 0, 0, 0.85)");
+    groundShadow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = groundShadow;
+    ctx.fillRect(180, 785, 810, 95);
+
     ctx.save();
-    ctx.globalAlpha = 0.32;
-    const cScale = Math.max(w / carImg.width, 760 / carImg.height);
-    const cw = carImg.width * cScale;
-    const ch = carImg.height * cScale;
-    ctx.drawImage(carImg, (w - cw) / 2, 190, cw, ch);
+    ctx.filter = "contrast(1.12) saturate(1.18)";
+    ctx.drawImage(cutout, carX, carY, targetCarW, targetCarH);
     ctx.restore();
   }
 
   const avatarImg = data.avatarUrl ? await loadImageCors(data.avatarUrl) : null;
+  const avX = 235;
+  const avY = 395;
+  const avR = 148;
+
   if (avatarImg) {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(540, 575, 275, 0, Math.PI * 2);
+    ctx.arc(avX, avY, avR, 0, Math.PI * 2);
     ctx.closePath();
     ctx.clip();
 
-    const scale = Math.max(550 / avatarImg.width, 550 / avatarImg.height);
+    const scale = Math.max((avR * 2) / avatarImg.width, (avR * 2) / avatarImg.height);
     const dw = avatarImg.width * scale;
     const dh = avatarImg.height * scale;
-    ctx.drawImage(avatarImg, 540 - dw / 2, 575 - dh / 2, dw, dh);
-
-    ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
-    ctx.fillRect(265, 300, 275, 550);
-    ctx.fillStyle = 'rgba(37, 99, 235, 0.24)';
-    ctx.fillRect(540, 300, 275, 550);
+    ctx.drawImage(avatarImg, avX - dw / 2, avY - dh / 2, dw, dh);
     ctx.restore();
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-    ctx.lineWidth = 4;
+    ctx.save();
+    ctx.shadowColor = "rgba(59, 130, 246, 0.65)";
+    ctx.shadowBlur = 20;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.arc(540, 575, 275, 0, Math.PI * 2);
+    ctx.arc(avX, avY, avR, 0, Math.PI * 2);
     ctx.stroke();
-  } else {
-    ctx.fillStyle = '#0b101b';
+    ctx.restore();
+  } else if (!carImg) {
+    ctx.fillStyle = "#0b101b";
     ctx.beginPath();
     ctx.arc(540, 575, 245, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.strokeStyle = 'rgba(96, 165, 250, 0.55)';
+    ctx.strokeStyle = "rgba(96, 165, 250, 0.55)";
     ctx.lineWidth = 5;
     ctx.stroke();
-
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = "#ffffff";
     ctx.font = `italic 900 138px ${SANS_HEAVY}`;
     ctx.fillText(`#${data.carNumber}`, 540, 622);
   }
