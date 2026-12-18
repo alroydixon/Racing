@@ -202,10 +202,15 @@ export function InCarDragyMeter({ driverProfile, onRunSaved }: { driverProfile: 
     } catch {}
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: cameraLens }, width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } },
-      });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: cameraLens },
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+      }
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
