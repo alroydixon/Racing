@@ -242,33 +242,48 @@ export async function generateStoryScorecardBlob(data: ScorecardRunData): Promis
   ctx.stroke();
 
   const logoY = 1622;
-  ctx.fillStyle = '#2563eb';
-  ctx.beginPath();
-  ctx.moveTo(245, logoY - 48);
-  ctx.lineTo(375, logoY - 48);
-  ctx.lineTo(362, logoY - 18);
-  ctx.lineTo(295, logoY + 22);
-  ctx.lineTo(355, logoY + 22);
-  ctx.lineTo(342, logoY + 52);
-  ctx.lineTo(222, logoY + 52);
-  ctx.lineTo(235, logoY + 22);
-  ctx.lineTo(302, logoY - 18);
-  ctx.lineTo(232, logoY - 18);
-  ctx.closePath();
-  ctx.fill();
 
-  ctx.fillStyle = '#dc2626';
+  ctx.save();
+  ctx.shadowColor = "rgba(255, 255, 255, 0.85)";
+  ctx.shadowBlur = 18;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#ffffff";
+
+  // Aerodynamic Blue "Z" Path
   ctx.beginPath();
-  ctx.moveTo(355, logoY - 48);
-  ctx.lineTo(475, logoY - 48);
-  ctx.lineTo(463, logoY - 16);
-  ctx.lineTo(422, logoY - 16);
-  ctx.lineTo(395, logoY + 52);
-  ctx.lineTo(355, logoY + 52);
-  ctx.lineTo(382, logoY - 16);
-  ctx.lineTo(343, logoY - 16);
+  ctx.moveTo(232, logoY - 46);
+  ctx.lineTo(378, logoY - 46);
+  ctx.quadraticCurveTo(392, logoY - 46, 385, logoY - 30);
+  ctx.lineTo(378, logoY - 16);
+  ctx.lineTo(298, logoY + 22);
+  ctx.lineTo(362, logoY + 22);
+  ctx.lineTo(348, logoY + 52);
+  ctx.lineTo(218, logoY + 52);
+  ctx.quadraticCurveTo(204, logoY + 52, 211, logoY + 36);
+  ctx.lineTo(220, logoY + 18);
+  ctx.lineTo(300, logoY - 18);
+  ctx.lineTo(220, logoY - 18);
   ctx.closePath();
+  ctx.fillStyle = "#2563eb";
   ctx.fill();
+  ctx.stroke();
+
+  // Interlocking Crimson Red "T" Path
+  ctx.beginPath();
+  ctx.moveTo(356, logoY - 46);
+  ctx.lineTo(482, logoY - 46);
+  ctx.lineTo(470, logoY - 16);
+  ctx.lineTo(426, logoY - 16);
+  ctx.lineTo(398, logoY + 52);
+  ctx.lineTo(356, logoY + 52);
+  ctx.lineTo(384, logoY - 16);
+  ctx.lineTo(342, logoY - 16);
+  ctx.closePath();
+  ctx.fillStyle = "#dc2626";
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#ffffff';
