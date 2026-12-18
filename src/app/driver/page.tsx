@@ -949,7 +949,7 @@ export default function DriverPortalPage() {
                         <td className="py-2.5 px-2.5 sm:px-4 text-right">{rivalValidRuns.length}</td>
                       </tr>
                     </tbody>
-                  </table></div>
+                  </table>
                 </div>
               </div>
             ) : null}
@@ -1001,7 +1001,7 @@ export default function DriverPortalPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
         </div>
       )}
