@@ -983,6 +983,11 @@ export default function DriverPortalPage() {
                     </td>
                     <td className="py-2.5 px-2.5 sm:px-4 font-mono text-zinc-300">
                       {run.trap_speed_kmh ? `${run.trap_speed_kmh} km/h` : '—'}
+                        {run.slope_percent !== null && run.slope_percent !== undefined && (
+                          <span className={`block text-[10px] font-mono ${Number(run.slope_percent) <= -2.0 ? "text-red-400 font-bold" : "text-zinc-400"}`}>
+                            Slope: {Number(run.slope_percent) > 0 ? "+" : ""}{Number(run.slope_percent).toFixed(2)}%
+                          </span>
+                        )}
                     </td>
                     <td className="py-2.5 px-2.5 sm:px-4">
                       <span
