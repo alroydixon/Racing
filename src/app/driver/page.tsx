@@ -620,41 +620,31 @@ export default function DriverPortalPage() {
         </div>
 
         {garageMsg && (
-          <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-400 mb-1">Driver Profile Photo</label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0] || null;
-                    setAvatarFile(f);
-                    if (f) setAvatarPreview(URL.createObjectURL(f));
-                  }}
-                  className="w-full text-xs text-zinc-400 bg-zinc-950 border border-zinc-700 rounded-xl p-2"
-                />
-                {avatarPreview && (
-                  <img src={avatarPreview} alt="Avatar Preview" className="mt-2 w-14 h-14 rounded-full object-cover border border-zinc-700" />
-                )}
-              </div>
+          <div className="p-3 rounded-xl bg-emerald-950 border border-emerald-500/60 text-emerald-300 text-xs font-semibold">
+            {garageMsg}
+          </div>
+        )}
 
+        {/* Self-Service Vehicle & Profile Photo Editor */}
+        {editingGarage && (
+          <form
+            onSubmit={handleGarageSave}
+            className="pt-5 border-t border-zinc-800 space-y-4"
+          >
+            <h2 className="text-sm font-black uppercase text-red-400">
+              Update Vehicle Specs & Profile Photo (Class Updates Automatically)
+            </h2>
+
+            <div className="grid sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold uppercase text-zinc-400 mb-1">Race Car Photo</label>
+                <label className="block text-xs text-zinc-400 mb-1">Profile Photo</label>
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0] || null;
-                    setCarPhotoFile(f);
-                    if (f) setCarPhotoPreview(URL.createObjectURL(f));
-                  }}
-                  className="w-full text-xs text-zinc-400 bg-zinc-950 border border-zinc-700 rounded-xl p-2"
+                  onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs text-zinc-300"
                 />
-                {carPhotoPreview && (
-                  <img src={carPhotoPreview} alt="Car Preview" className="mt-2 w-28 h-16 rounded-lg object-cover border border-zinc-700" />
-                )}
               </div>
-            </div>
               <div>
                 <label className="block text-xs text-zinc-400 mb-1">Phone Number</label>
                 <input
@@ -663,6 +653,22 @@ export default function DriverPortalPage() {
                   onChange={(e) => setGarageForm({ ...garageForm, phone: e.target.value })}
                   className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
                 />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs text-zinc-400 mb-1">Race Car Photo</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setCarPhotoFile(f);
+                    if (f) setCarPhotoPreview(URL.createObjectURL(f));
+                  }}
+                  className="w-full text-xs text-zinc-400 bg-zinc-950 border border-zinc-700 rounded-lg p-2"
+                />
+                {carPhotoPreview && (
+                  <img src={carPhotoPreview} alt="Car Preview" className="mt-2 w-32 h-20 rounded-lg object-cover border border-zinc-700" />
+                )}
               </div>
             </div>
 
@@ -747,6 +753,16 @@ export default function DriverPortalPage() {
       </div>
 
       <InCarDragyMeter driverProfile={driverProfile} onRunSaved={() => sessionUser && loadDriverData(sessionUser)} />
+
+      {driverProfile?.car_photo_url && (
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
+          <img
+            src={driverProfile.car_photo_url}
+            alt={`#${driverProfile.permanent_number} ${driverProfile.car_make} ${driverProfile.car_model}`}
+            className="w-full max-h-64 object-cover"
+          />
+        </div>
+      )}
 
       {driverProfile?.car_photo_url && (
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
