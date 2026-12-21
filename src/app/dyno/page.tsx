@@ -480,7 +480,23 @@ export default function HyperPowerDynoPage() {
         </form>
       </div>
 
-      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
+      {/* Mode C: Direct Dyno Computer CSV Import & Live API Webhook */}
+<div className="bg-zinc-900 border-2 border-sky-500/40 rounded-2xl p-5 grid md:grid-cols-2 gap-6 items-center">
+  <div className="space-y-2">
+    <span className="text-[11px] font-black uppercase tracking-widest text-sky-400">Mode C • Direct Dyno Machine Pull-In</span>
+    <h3 className="text-lg font-black uppercase">Import Dyno Run File (.CSV / .TXT)</h3>
+    <p className="text-xs text-zinc-400">Export a pull from Dynojet WinPEP, Mainline, Mustang, or Maha as <strong className="text-zinc-200">.CSV / .TXT</strong> (RPM, Power, Torque columns) to plot the exact curve and publish it to the leaderboard.</p>
+    <input type="file" accept=".csv,.txt,.tsv" disabled={importingCsv} onChange={handleDynoCsvUpload} className="w-full text-xs text-zinc-300 bg-zinc-950 border border-zinc-700 rounded-xl p-2.5 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-500 file:text-zinc-950 file:font-black file:uppercase" />
+  </div>
+  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-2 font-mono text-xs">
+    <p className="text-[11px] font-black uppercase text-amber-400">Live Dyno PC Webhook Endpoint</p>
+    <p className="text-zinc-300 break-all">POST https://vercel.app</p>
+    <p className="text-zinc-400">Header: <span className="text-emerald-400">x-zap-dyno-key: ZAP-DYNO-2026</span></p>
+    <p className="text-[11px] text-zinc-500">JSON: {"car_number": 101, "wheel_kw": 228.4, "peak_torque_nm": 475, "dyno_system": "Mainline"}</p>
+  </div>
+</div>
+
+<div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
         <div className="p-4 bg-zinc-950 border-b border-zinc-800">
           <h2 className="text-sm font-black uppercase">ZAP Hyper Power Leaderboard (Ranked by Corrected Flywheel kW / HP)</h2>
         </div>
