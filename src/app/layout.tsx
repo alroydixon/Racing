@@ -27,6 +27,7 @@ export default function RootLayout({
               <Link href="/gate-monitor" className="text-sky-400 hover:text-sky-300 transition">Gate Monitor</Link>
               <Link href="/staging" className="hover:text-red-400 transition">Staging</Link>
               <Link href="/stream" className="text-emerald-400 hover:text-emerald-300 transition">Live Stream</Link>
+              <Link href="/dyno" className="text-orange-400 hover:text-orange-300 transition">Hyper Dyno</Link>
               <Link href="/predictor" className="text-purple-400 hover:text-purple-300 transition">Predictor</Link>
               <Link href="/live" className="hover:text-red-400 transition">Live Results</Link>
               <Link href="/control" className="hover:text-red-400 transition">Race Control</Link>
