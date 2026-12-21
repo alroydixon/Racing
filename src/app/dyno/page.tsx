@@ -259,6 +259,92 @@ export default function HyperPowerDynoPage() {
     loadDynoData();
   };
 
+  const [importingCsv, setImportingCsv] = useState(false);
+
+  const handleDynoCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedEntryId) return;
+    setImportingCsv(true);
+
+    try {
+      const text = await file.text();
+      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const parsedPoints: CurvePoint[] = [];
+      let isKwUnit = false;
+
+      for (const line of lines) {
+        if (/kw/i.test(line) && /rpm/i.test(line)) isKwUnit = true;
+        const cols = line.split(/[,;\t]+/).map((c) => parseFloat(c.replace(/[^0-9.-]/g, "")));
+        if (cols.length >= 2 && cols[0] >= 1000 && cols[0] <= 15000 && !isNaN(cols[1]) && cols[1] > 5) {
+          const rpm = Math.round(cols[0]);
+          const rawPower = cols[1];
+          const wKw = isKwUnit ? rawPower : rawPower / 1.34102;
+          const fKw = wKw / (1 - lossPct / 100);
+          const fHp = fKw * 1.34102;
+          const nm = cols.length >= 3 && !isNaN(cols[2]) && cols[2] > 10
+            ? cols[2]
+            : (fKw * 9549) / Math.max(1000, rpm);
+          parsedPoints.push({
+            rpm,
+            kw: Math.round(fKw),
+            hp: Math.round(fHp),
+            nm: Math.round(nm),
+          });
+        }
+      }
+
+      if (parsedPoints.length === 0) {
+        alert("Could not find RPM and Power columns in file. Ensure CSV has RPM, Power (kW/HP), and Torque (Nm) columns.");
+        setImportingCsv(false);
+        return;
+      }
+
+      const peakFlywheelHp = Math.max(...parsedPoints.map((p) => p.hp));
+      const peakFlywheelKw = Number((peakFlywheelHp / 1.34102).toFixed(1));
+      const peakWheelKw = Number((peakFlywheelKw * (1 - lossPct / 100)).toFixed(1));
+      const peakWheelHp = Number((peakWheelKw * 1.34102).toFixed(1));
+      const peakNm = Math.max(...parsedPoints.map((p) => p.nm));
+      const peakRpmVal = parsedPoints.reduce((best, p) => (p.hp > best.hp ? p : best), parsedPoints[0]).rpm;
+
+      setActiveCurve(parsedPoints);
+      setActiveSummary({
+        title: selectedDriver
+          ? `#${selectedDriver.permanent_number} ${selectedDriver.full_name} — Imported Dyno File (${file.name})`
+          : `Imported Dyno File (${file.name})`,
+        wheelKw: peakWheelKw,
+        wheelHp: peakWheelHp,
+        flywheelKw: peakFlywheelKw,
+        flywheelHp: peakFlywheelHp,
+        torqueNm: peakNm,
+        cf: 1.0,
+      });
+
+      await supabase.from("dyno_runs").insert([
+        {
+          entry_id: selectedEntryId,
+          event_date: computeTodaySast(),
+          pull_mode: "DYNO_FILE_IMPORT",
+          vehicle_weight_kg: weightKg,
+          drivetrain_loss_pct: lossPct,
+          wheel_kw: peakWheelKw,
+          wheel_hp: peakWheelHp,
+          flywheel_kw: peakFlywheelKw,
+          flywheel_hp: peakFlywheelHp,
+          peak_torque_nm: peakNm,
+          peak_rpm: peakRpmVal,
+          ambient_temp_c: tempC,
+          correction_factor: 1.0,
+          curve_points: parsedPoints,
+        },
+      ]);
+
+      loadDynoData();
+    } finally {
+      setImportingCsv(false);
+      e.target.value = "";
+    }
+  };
+
   const maxChartVal = Math.max(300, ...activeCurve.map((p) => Math.max(p.hp, p.nm))) * 1.12;
 
   return (
