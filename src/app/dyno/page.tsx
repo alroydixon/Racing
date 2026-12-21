@@ -492,7 +492,7 @@ export default function HyperPowerDynoPage() {
     <p className="text-[11px] font-black uppercase text-amber-400">Live Dyno PC Webhook Endpoint</p>
     <p className="text-zinc-300 break-all">POST https://vercel.app</p>
     <p className="text-zinc-400">Header: <span className="text-emerald-400">x-zap-dyno-key: ZAP-DYNO-2026</span></p>
-    <p className="text-[11px] text-zinc-500">JSON: {"car_number": 101, "wheel_kw": 228.4, "peak_torque_nm": 475, "dyno_system": "Mainline"}</p>
+    <p className="text-[11px] text-zinc-500">JSON: {'{"car_number": 101, "wheel_kw": 228.4, "peak_torque_nm": 475, "dyno_system": "Mainline"}'}</p>
   </div>
 </div>
 
