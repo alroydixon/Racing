@@ -8,6 +8,7 @@ const MONITOR_PIN = '2026';
 type GateFeed = {
   image: string;
   armed: boolean;
+  triggered?: boolean;
   deltaSummary: string;
   updatedAt: number;
 };
@@ -37,6 +38,7 @@ export default function GateMonitorPage() {
         const entry: GateFeed = {
           image: payload.image,
           armed: Boolean(payload.armed),
+          triggered: Boolean(payload.triggered),
           deltaSummary: payload.deltaSummary || '',
           updatedAt: Date.now(),
         };
@@ -163,7 +165,7 @@ export default function GateMonitorPage() {
           return (
             <div
               key={slot.key}
-              className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden flex flex-col"
+              className={`bg-zinc-900 border-2 rounded-2xl overflow-hidden flex flex-col transition-colors ${isOnline && feed?.triggered ? "border-emerald-400 shadow-lg shadow-emerald-500/20" : "border-zinc-800"}`}
             >
               <div className="px-4 py-3 bg-zinc-950 border-b border-zinc-800 flex items-center justify-between gap-2">
                 <h2 className={`text-sm font-black uppercase ${slot.accent}`}>{slot.title}</h2>
@@ -171,12 +173,14 @@ export default function GateMonitorPage() {
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
                     !isOnline
                       ? 'bg-zinc-800 text-zinc-500'
+                      : feed.triggered
+                      ? 'bg-emerald-500 text-zinc-950'
                       : feed.armed
                       ? 'bg-red-600 text-white animate-pulse'
                       : 'bg-amber-500/20 text-amber-400'
                   }`}
                 >
-                  {!isOnline ? 'OFFLINE' : feed.armed ? 'BEAM ARMED' : 'DISARMED'}
+                  {!isOnline ? 'OFFLINE' : feed.triggered ? 'BEAM BROKEN!' : feed.armed ? 'BEAM ARMED' : 'DISARMED'}
                 </span>
               </div>
 

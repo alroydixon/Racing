@@ -758,9 +758,32 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
           mCtx.stroke();
           mCtx.setLineDash([]);
         }
-        mCtx.fillStyle = armedRef.current ? 'rgba(239, 68, 68, 0.9)' : 'rgba(245, 158, 11, 0.85)';
-        mCtx.fillRect(Math.round(240 * 0.3) - 1, 0, 2, 135);
-        mCtx.fillRect(Math.round(240 * 0.7) - 1, 0, 2, 135);
+        const l1ATrig = d1A > thresholdRef.current;
+        const l1BTrig = d1B > thresholdRef.current;
+        const l2ATrig = d2A > thresholdRef.current;
+        const l2BTrig = d2B > thresholdRef.current;
+        const xA = Math.round(240 * 0.3) - 1;
+        const xB = Math.round(240 * 0.7) - 1;
+
+        if (formatRef.current === "DUAL") {
+          // Top half = Lane 1 Beams A & B
+          mCtx.fillStyle = l1ATrig ? "#10b981" : armedRef.current ? "#ef4444" : "#f59e0b";
+          mCtx.fillRect(xA, 0, l1ATrig ? 4 : 2, 67);
+          mCtx.fillStyle = l1BTrig ? "#10b981" : armedRef.current ? "#ef4444" : "#f59e0b";
+          mCtx.fillRect(xB, 0, l1BTrig ? 4 : 2, 67);
+
+          // Bottom half = Lane 2 Beams A & B
+          mCtx.fillStyle = l2ATrig ? "#10b981" : armedRef.current ? "#ef4444" : "#f59e0b";
+          mCtx.fillRect(xA, 68, l2ATrig ? 4 : 2, 67);
+          mCtx.fillStyle = l2BTrig ? "#10b981" : armedRef.current ? "#ef4444" : "#f59e0b";
+          mCtx.fillRect(xB, 68, l2BTrig ? 4 : 2, 67);
+        } else {
+          // Single-lane Beams A & B
+          mCtx.fillStyle = l1ATrig ? "#10b981" : armedRef.current ? "#ef4444" : "#f59e0b";
+          mCtx.fillRect(xA, 0, l1ATrig ? 4 : 2, 135);
+          mCtx.fillStyle = l1BTrig ? "#10b981" : armedRef.current ? "#ef4444" : "#f59e0b";
+          mCtx.fillRect(xB, 0, l1BTrig ? 4 : 2, 135);
+        }
 
         monitorChannelRef.current.send({
           type: 'broadcast',
@@ -770,6 +793,7 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
             format: formatRef.current,
             lane: laneRef.current,
             armed: armedRef.current,
+            triggered: (d1A > thresholdRef.current || d1B > thresholdRef.current || d2A > thresholdRef.current || d2B > thresholdRef.current),
             image: monCanvas.toDataURL('image/jpeg', 0.45),
             deltaSummary: formatRef.current === 'DUAL' ? `L1:${d1A}/${d1B} L2:${d2A}/${d2B}` : `A:${d1A} B:${d1B}`,
           },
