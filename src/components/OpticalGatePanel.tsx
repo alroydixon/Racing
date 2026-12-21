@@ -758,10 +758,10 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
           mCtx.stroke();
           mCtx.setLineDash([]);
         }
-        const l1ATrig = d1A > thresholdRef.current;
-        const l1BTrig = d1B > thresholdRef.current;
-        const l2ATrig = d2A > thresholdRef.current;
-        const l2BTrig = d2B > thresholdRef.current;
+        const l1ATrig = d1A > sensitivityRef.current;
+        const l1BTrig = d1B > sensitivityRef.current;
+        const l2ATrig = d2A > sensitivityRef.current;
+        const l2BTrig = d2B > sensitivityRef.current;
         const xA = Math.round(240 * 0.3) - 1;
         const xB = Math.round(240 * 0.7) - 1;
 
@@ -793,7 +793,7 @@ export function OpticalGatePanel({ onRunRecorded }: { onRunRecorded?: () => void
             format: formatRef.current,
             lane: laneRef.current,
             armed: armedRef.current,
-            triggered: (d1A > thresholdRef.current || d1B > thresholdRef.current || d2A > thresholdRef.current || d2B > thresholdRef.current),
+            triggered: (d1A > sensitivityRef.current || d1B > sensitivityRef.current || d2A > sensitivityRef.current || d2B > sensitivityRef.current),
             image: monCanvas.toDataURL('image/jpeg', 0.45),
             deltaSummary: formatRef.current === 'DUAL' ? `L1:${d1A}/${d1B} L2:${d2A}/${d2B}` : `A:${d1A} B:${d1B}`,
           },
